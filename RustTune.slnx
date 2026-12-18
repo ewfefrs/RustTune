@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RustTune.App/RustTune.App.csproj" />
+    <Project Path="src/RustTune.Core/RustTune.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RustTune.Core.Tests/RustTune.Core.Tests.csproj" />
+  </Folder>
+</Solution>

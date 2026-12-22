@@ -177,10 +177,7 @@ public partial class MainWindow : Window
         ContactTitle.Text = T("Связь", "Contact");
         ContactText.Text = T($"Нашли ошибку или настройку, которая перестала работать после обновления Rust? Напишите на {FeedbackEmail}. Если программа сообщала об ошибке, приложите файл {AppPaths.ErrorLog}.",
                              $"Found a bug, or a setting that stopped working after a Rust update? Write to {FeedbackEmail}. If the program reported an error, attach {AppPaths.ErrorLog}.");
-        ThanksTitle.Text = T("Сказать спасибо", "Say thanks");
-        ThanksText.Text = T("RustTune бесплатный, платить за него не нужно. Если хочется поблагодарить, оставить пожелание или что-нибудь подарить, вот профиль автора в Steam.",
-                            "RustTune is free and there is nothing to pay for. If you would like to say thanks, leave a wish or send a gift, here is the author's Steam profile.");
-        SteamButton.Content = T("Профиль в Steam", "Steam profile");
+        SteamButton.Content = T("Поблагодарить автора", "Thank the author");
         MailButton.Content = T("Написать письмо", "Write an email");
         IssueButton.Content = T("Сообщить на GitHub", "Report on GitHub");
         SourceButton.Content = T("Исходный код", "Source code");

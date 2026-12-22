@@ -43,8 +43,6 @@ Ryzen 5 5600G, RTX 3060, 1920×1080, сборка игры 133287. Встрое�
 
 Ошибки и идеи: bronlowfred@gmail.com или [Issues](https://github.com/ewfefrs/RustTune/issues). Файл с ошибками лежит в `%LOCALAPPDATA%\RustTune\error.log`.
 
-RustTune бесплатный. Если хочется поблагодарить, оставить пожелание или что-нибудь подарить, вот [профиль автора в Steam](https://steamcommunity.com/profiles/76561199578347302/).
-
 ## English
 
 A free program that tunes Rust's graphics for FPS and shows, in footage from the game, what changes.
@@ -65,8 +63,6 @@ Measured with Rust's own benchmark on a Ryzen 5 5600G and RTX 3060 at 1920×1080
 
 Bugs and ideas: bronlowfred@gmail.com or [Issues](https://github.com/ewfefrs/RustTune/issues).
 
-RustTune is free. If you would like to say thanks, leave a wish or send a gift, here is [the author's Steam profile](https://steamcommunity.com/profiles/76561199578347302/).
-
 ### Build
 
 Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
@@ -79,3 +75,5 @@ dotnet publish src/RustTune.App -c Release -r win-x64 --self-contained -p:Publis
 A setting is one entry in `src/RustTune.Core/TweakCatalog.cs`; its clip goes to `src/RustTune.App/Clips/<id>.mp4` and `.jpg`, "before" on top and "after" below.
 
 MIT license. Not affiliated with Facepunch Studios or Valve. Game footage belongs to Facepunch Studios.
+
+[Поблагодарить автора / Thank the author](https://steamcommunity.com/profiles/76561199578347302/)

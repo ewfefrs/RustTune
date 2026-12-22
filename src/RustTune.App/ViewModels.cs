@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
@@ -10,31 +11,36 @@ public abstract class Notifier : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void Raise([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+    protected static Brush Res(string key) => (Brush)Application.Current.FindResource(key);
 }
 
-/// <summary>One card with an on/off switch in the Optimization page.</summary>
-public sealed class TweakRow : Notifier
+/// <summary>A line in the list: a single tweak with a switch, or a preset with a button.</summary>
+public sealed class Row : Notifier
 {
     private bool _on;
-    private readonly bool _ru;
-    private readonly string? _current;
-    private readonly bool _missing;
-    private readonly bool _pending;
 
-    public Tweak Tweak { get; }
+    public Tweak? Tweak { get; init; }
+    public Preset? Preset { get; init; }
+    public string Group { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Note { get; init; } = "";
+    public string ButtonText { get; init; } = "";
+    public bool Available { get; init; } = true;
+    public double? GainPercent { get; init; }
 
-    /// <summary>Raised only when the user flips the switch (not when the list is built).</summary>
-    public event Action<TweakRow, bool>? UserToggled;
+    /// <summary>Raised only when the user flips the switch.</summary>
+    public event Action<Row, bool>? Toggled;
 
-    public TweakRow(Tweak tweak, bool ru, string? current, bool present, bool on, bool pending)
-    {
-        Tweak = tweak;
-        _ru = ru;
-        _current = current;
-        _missing = !present;
-        _on = on;
-        _pending = pending;
-    }
+    public Row(bool on) => _on = on;
+
+    public string Id => Tweak?.Id ?? (Preset == Core.Preset.Maximum ? "maximum" : "recommended");
+    public bool IsTweak => Tweak is not null;
+    public bool IsPreset => Preset is not null;
+    public bool HasNote => Note.Length > 0;
+    public double RowHeight => IsPreset ? 46 : 38;
+    public double TextOpacity => Available ? 1 : 0.5;
+    public string Gain => Format.Percent(GainPercent);
+    public Brush GainBrush => GainPercent >= Measurements.NoisePercent ? Res("Moss") : Res("Ash");
 
     public bool IsOn
     {
@@ -44,79 +50,47 @@ public sealed class TweakRow : Notifier
             if (_on == value) return;
             _on = value;
             Raise();
-            UserToggled?.Invoke(this, value);
+            Toggled?.Invoke(this, value);
         }
     }
-
-    public bool CanToggle => !_missing;
-    public double CardOpacity => _missing ? 0.45 : 1.0;
-
-    public string Title => _ru ? Tweak.TitleRu : Tweak.TitleEn;
-    public string Explain => _ru ? Tweak.Ru : Tweak.En;
-
-    public string FpsText => (_ru ? "FPS " : "FPS ") + new string('▲', Tweak.CpuImpact) + " " + Tweak.CpuImpact switch
-    {
-        3 => _ru ? "сильно" : "big gain",
-        2 => _ru ? "заметно" : "good gain",
-        _ => _ru ? "немного" : "small gain",
-    };
-
-    public string VisualText => (_ru ? "Картинка: " : "Picture: ") + Tweak.VisualCost switch
-    {
-        0 => _ru ? "не меняется" : "unchanged",
-        1 => _ru ? "почти не заметно" : "barely noticeable",
-        2 => _ru ? "заметно проще" : "visibly simpler",
-        _ => _ru ? "сильно проще" : "much simpler",
-    };
-
-    public Brush VisualBrush => (Brush)Application.Current.FindResource(Tweak.VisualCost switch
-    {
-        0 or 1 => "Ok",
-        2 => "Warn",
-        _ => "Accent",
-    });
-
-    public string Tech => _missing
-        ? (_ru ? "нет в вашей версии игры — пропускается" : "not in your game version — skipped")
-        : $"{Tweak.Key} = {_current}";
-
-    public Visibility PendingVisible => _pending ? Visibility.Visible : Visibility.Collapsed;
-    public string PendingText => _ru ? "⏳ Применится, когда вы закроете Rust" : "⏳ Will be applied when you close Rust";
 }
 
-public sealed class CheckVm
+public static class Format
+{
+    /// <summary>"+7 %", "0 %" inside the measuring error, "" when not measured.</summary>
+    public static string Percent(double? p) =>
+        p is not { } v ? "" : Math.Abs(v) < Measurements.NoisePercent ? "0 %" : (v > 0 ? "+" : "−") + Math.Abs(v).ToString("0", CultureInfo.CurrentUICulture) + " %";
+}
+
+public sealed record Number(string Name, string Value, Brush Brush);
+
+public sealed class CheckRow : Notifier
 {
     public Check Check { get; }
     private readonly bool _ru;
-    public CheckVm(Check c, bool ru) { Check = c; _ru = ru; }
+    public CheckRow(Check c, bool ru) { Check = c; _ru = ru; }
 
     public string Title => _ru ? Check.TitleRu : Check.TitleEn;
     public string Detail => _ru ? Check.DetailRu : Check.DetailEn;
-
-    public Brush Brush => (Brush)Application.Current.FindResource(Check.Severity switch
+    public bool HasFix => Check.Fix != FixKind.None;
+    public bool HasState => !HasFix;
+    public string State => Check.Severity switch
     {
-        Severity.Ok => "Ok",
-        Severity.Warning => "Warn",
-        _ => "Info",
-    });
-
-    public Visibility FixVisible => Check.Fix == FixKind.None ? Visibility.Collapsed : Visibility.Visible;
-
-    public string FixText => Check.Fix switch
-    {
-        FixKind.SetHighPerformancePlan => _ru ? "Включить" : "Switch",
-        FixKind.SetGpuPreference => _ru ? "Исправить" : "Fix",
+        Severity.Ok => _ru ? "в порядке" : "fine",
+        Severity.Warning => _ru ? "стоит исправить" : "worth fixing",
         _ => "",
     };
+    public Brush Brush => Res(Check.Severity == Severity.Ok ? "Moss" : "Amber");
+    public string FixText => Check.Fix == FixKind.SetHighPerformancePlan ? (_ru ? "Переключить" : "Switch") : (_ru ? "Исправить" : "Fix");
 }
 
-public sealed class AppVm : Notifier
+public sealed class AppRow : Notifier
 {
     private bool _checked;
     public RunningApp Running { get; }
     private readonly bool _ru;
 
-    public AppVm(RunningApp r, bool ru)
+    public AppRow(RunningApp r, bool ru)
     {
         Running = r;
         _ru = ru;
@@ -125,12 +99,24 @@ public sealed class AppVm : Notifier
 
     public bool IsChecked { get => _checked; set { _checked = value; Raise(); } }
     public string Name => Running.App.Name;
-    public string Info => _ru
-        ? $"{Running.ProcessCount} проц. · {Running.MemoryMb} МБ"
-        : $"{Running.ProcessCount} proc. · {Running.MemoryMb} MB";
+    public string Memory => Running.MemoryMb >= 1000
+        ? (Running.MemoryMb / 1024.0).ToString("0.0", CultureInfo.CurrentUICulture) + (_ru ? " ГБ" : " GB")
+        : Running.MemoryMb + (_ru ? " МБ" : " MB");
 }
 
-public sealed record BackupVm(BackupEntry Entry)
+public sealed class BackupRow(BackupEntry entry, bool ru)
 {
-    public string Display => $"{Entry.Created:yyyy-MM-dd HH:mm:ss}    {Entry.Label}";
+    public BackupEntry Entry { get; } = entry;
+    public string When => Entry.Created.ToString("d MMMM yyyy, HH:mm", CultureInfo.GetCultureInfo(ru ? "ru-RU" : "en-GB"));
+    public string What => Entry.Label switch
+    {
+        "original" => ru ? "Самый первый файл, до RustTune" : "The very first file, before RustTune",
+        "switch" => ru ? "Перед переключением настройки" : "Before flipping a switch",
+        "queued" => ru ? "Перед отложенными изменениями" : "Before queued changes",
+        "undo-all" => ru ? "Перед возвратом настроек" : "Before undoing changes",
+        "before-restore" => ru ? "Перед восстановлением копии" : "Before restoring a copy",
+        var l when l.StartsWith("preset-max") || l == "preset-aggressive" => ru ? "Перед набором «Максимум FPS»" : "Before “Maximum FPS”",
+        var l when l.StartsWith("preset") => ru ? "Перед набором «Рекомендуемый»" : "Before “Recommended”",
+        var l => l,
+    };
 }

@@ -19,19 +19,19 @@ public static class BackgroundApps
 {
     public static readonly IReadOnlyList<KnownApp> Known = new KnownApp[]
     {
-        new("Medal (clip recorder)", new[] { "Medal", "MedalEncoder" }, true),
+        new("Medal", new[] { "Medal", "MedalEncoder" }, true),
         new("Overwolf", new[] { "Overwolf", "OverwolfBrowser", "OverwolfHelper", "OverwolfHelper64" }, true),
         new("Ollama", new[] { "ollama", "ollama app", "ollama_llama_server" }, true),
         new("Wallpaper Engine", new[] { "wallpaper32", "wallpaper64", "wallpaperservice32", "wallpaperservice64" }, true),
-        new("Torrent clients", new[] { "qbittorrent", "utorrent", "BitTorrent", "deluge" }, true),
-        new("OneDrive sync", new[] { "OneDrive" }, true),
+        new("Торренты / Torrents", new[] { "qbittorrent", "utorrent", "BitTorrent", "deluge" }, true),
+        new("OneDrive", new[] { "OneDrive" }, true),
         new("Epic Games Launcher", new[] { "EpicGamesLauncher", "EpicWebHelper" }, true),
         new("Discord", new[] { "Discord", "DiscordSystemHelper" }, false),
         new("Telegram", new[] { "Telegram" }, false),
         new("Spotify", new[] { "Spotify" }, false),
-        new("Browsers (Chrome / Edge / Firefox)", new[] { "chrome", "msedge", "firefox", "opera", "brave" }, false),
+        new("Chrome, Edge, Firefox, Opera, Brave", new[] { "chrome", "msedge", "firefox", "opera", "brave" }, false),
         new("OBS Studio", new[] { "obs64", "obs32" }, false),
-        new("VPN clients", new[] { "SotaVPN", "VeePN", "Windscribe", "NordVPN", "ExpressVPN", "ProtonVPN" }, false),
+        new("VPN", new[] { "SotaVPN", "VeePN", "Windscribe", "NordVPN", "ExpressVPN", "ProtonVPN" }, false),
         new("NVIDIA Broadcast", new[] { "NVIDIA Broadcast", "NVIDIA Broadcast UI" }, false),
     };
 

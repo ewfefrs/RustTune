@@ -1,0 +1,23 @@
+{
+ "pc": "Ryzen 5 5600G, RTX 3060",
+ "resolution": "1920×1080",
+ "gameBuild": "133287",
+ "date": "22.12.2026",
+ "reference": {
+  "fps": 83.2,
+  "gpuMs": 11.66,
+  "cpuMs": 5.78
+ },
+ "runs": {
+  "maximum": {
+   "fps": 122.0,
+   "gpuMs": 6.96,
+   "cpuMs": 5.75
+  },
+  "recommended": {
+   "fps": 116.7,
+   "gpuMs": 7.7,
+   "cpuMs": 5.79
+  }
+ }
+}

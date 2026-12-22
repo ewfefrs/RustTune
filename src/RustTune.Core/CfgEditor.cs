@@ -25,7 +25,7 @@ public static class CfgEditor
         foreach (var (key, value) in changes)
         {
             if (!cfg.TryGet(key, out var current)) { skipped.Add(key); continue; }
-            if (!Tweak.Same(current, value)) written.Add(new WrittenValue(key, current, value));
+            if (!Values.Same(current, value)) written.Add(new WrittenValue(key, current, value));
         }
         if (written.Count == 0) return new EditResult(0, null, skipped, written);
 
@@ -54,7 +54,6 @@ public sealed class ChangeJournal
     {
         public int Version { get; set; } = 1;
         public string CfgPath { get; set; } = "";
-        public string Mode { get; set; } = nameof(Level.Balanced);
         public Dictionary<string, Entry>? Entries { get; set; }
         public Dictionary<string, string>? Pending { get; set; }
     }
@@ -64,7 +63,6 @@ public sealed class ChangeJournal
     public string CfgPath { get; }
     public string? FilePath { get; }
     public Dictionary<string, string> Pending { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Level Mode { get; set; } = Level.Balanced;
     public IReadOnlyDictionary<string, Entry> Entries => _entries;
 
     /// <summary>True when the journal file existed but could not be read (it was set aside as *.corrupt).</summary>
@@ -93,7 +91,6 @@ public sealed class ChangeJournal
                       ?? throw new InvalidDataException("empty");
             if (!string.Equals(Path.GetFullPath(dto.CfgPath), Path.GetFullPath(cfgPath), StringComparison.OrdinalIgnoreCase))
                 return j;
-            if (Enum.TryParse<Level>(dto.Mode, out var mode) && Enum.IsDefined(mode)) j.Mode = mode;
             foreach (var (k, e) in dto.Entries ?? new())
                 if (e?.Before is not null && e.After is not null) j._entries[k] = e;
             foreach (var (k, v) in dto.Pending ?? new())
@@ -115,7 +112,6 @@ public sealed class ChangeJournal
         var dto = new Dto
         {
             CfgPath = Path.GetFullPath(CfgPath),
-            Mode = Mode.ToString(),
             Entries = new Dictionary<string, Entry>(_entries, StringComparer.OrdinalIgnoreCase),
             Pending = new Dictionary<string, string>(Pending, StringComparer.OrdinalIgnoreCase),
         };
@@ -124,7 +120,7 @@ public sealed class ChangeJournal
     }
 
     public bool IsOurs(string key, string? current) =>
-        current is not null && _entries.TryGetValue(key, out var e) && Tweak.Same(e.After, current);
+        current is not null && _entries.TryGetValue(key, out var e) && Values.Same(e.After, current);
 
     public string? BeforeOf(string key) => _entries.TryGetValue(key, out var e) ? e.Before : null;
 
@@ -134,8 +130,8 @@ public sealed class ChangeJournal
     /// </summary>
     public void Record(string key, string before, string after)
     {
-        if (_entries.TryGetValue(key, out var e) && Tweak.Same(e.After, before)) before = e.Before;
-        if (Tweak.Same(before, after)) _entries.Remove(key);
+        if (_entries.TryGetValue(key, out var e) && Values.Same(e.After, before)) before = e.Before;
+        if (Values.Same(before, after)) _entries.Remove(key);
         else _entries[key] = new Entry(before, after);
     }
 }
@@ -143,73 +139,80 @@ public sealed class ChangeJournal
 /// <summary>
 /// Switch / preset / undo logic on top of <see cref="CfgEditor"/> and <see cref="ChangeJournal"/>.
 /// Rules, in plain words:
-///  1. A switch is "on" when the value is at least as fast as ours.
+///  1. A switch is "on" when every setting behind it is at least as fast as our value.
 ///  2. Presets only make things faster, or undo what RustTune itself did. They never touch a value the player set.
-///  3. Turning a switch off puts back the player's value from before RustTune, or the stock value.
+///  3. Switching off puts back the player's value from before RustTune, or the game's High value.
 /// </summary>
 public sealed class Tuner
 {
     public string CfgPath { get; }
     public BackupService Backups { get; }
     public ChangeJournal Journal { get; }
-    public int RamGb { get; }
 
-    public Tuner(string cfgPath, BackupService backups, ChangeJournal journal, int ramGb)
+    public Tuner(string cfgPath, BackupService backups, ChangeJournal journal)
     {
         CfgPath = cfgPath;
         Backups = backups;
         Journal = journal;
-        RamGb = ramGb;
     }
 
-    public string OnValueFor(Tweak t, string? current)
+    /// <summary>The tweak's settings that exist in this version of the game.</summary>
+    public static List<Setting> Present(CfgFile cfg, Tweak t) => t.Settings.Where(s => cfg.Contains(s.Key)).ToList();
+
+    /// <summary>The value the player will have: the queued one while the game runs, otherwise the one in the file.</summary>
+    public string? Effective(CfgFile cfg, string key) =>
+        Journal.Pending.TryGetValue(key, out var p) ? p : cfg.TryGet(key, out var v) ? v : null;
+
+    public bool IsOn(CfgFile cfg, Tweak t)
     {
-        // Back on after we turned it off: return to the player's own fast value, if they had one.
-        if (Journal.IsOurs(t.Key, current) && Journal.BeforeOf(t.Key) is { } b && t.IsOn(b, RamGb)) return b;
-        return t.OnValue(Journal.Mode, RamGb);
+        var present = Present(cfg, t);
+        return present.Count > 0 && present.All(s => s.IsOn(Effective(cfg, s.Key)!));
     }
 
-    public string OffValueFor(Tweak t, string? current)
+    public bool IsPending(Tweak t) => t.Settings.Any(s => Journal.Pending.ContainsKey(s.Key));
+
+    /// <summary>Changes needed to flip one switch.</summary>
+    public Dictionary<string, string> SwitchChanges(CfgFile cfg, Tweak t, bool on)
     {
-        if (Journal.IsOurs(t.Key, current) && Journal.BeforeOf(t.Key) is { } b && !t.IsOn(b, RamGb)) return b;
-        return t.Off;
+        var changes = NewChanges();
+        foreach (var s in Present(cfg, t))
+        {
+            cfg.TryGet(s.Key, out var file);
+            if (s.IsOn(Effective(cfg, s.Key)!) == on) continue;
+            // If the file already has the wanted state, only the queue differs: asking for the file value cancels it.
+            changes[s.Key] = s.IsOn(file) == on ? file : on ? OnValue(s, file) : OffValue(s, file);
+        }
+        return changes;
     }
 
-    public Dictionary<string, string> PresetChanges(CfgFile cfg, Level preset)
+    /// <summary>Changes needed for a preset. Computed from the file: a preset replaces whatever is queued.</summary>
+    public Dictionary<string, string> PresetChanges(CfgFile cfg, Preset preset)
     {
-        var changes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var changes = NewChanges();
         foreach (var t in TweakCatalog.All)
         {
-            if (!cfg.TryGet(t.Key, out var cur)) continue;
-            string? pv = t.ValueFor(preset, RamGb);
-            bool ours = Journal.IsOurs(t.Key, cur);
-
-            if (pv is not null)
+            bool included = t.From <= preset;
+            foreach (var s in Present(cfg, t))
             {
-                string desired = pv;
-                if (ours)
-                {
-                    // Never end up slower than what the player had before RustTune.
-                    if (Journal.BeforeOf(t.Key) is { } before && t.AtLeastAsFast(before, pv)) desired = before;
-                }
-                else if (t.AtLeastAsFast(cur, pv))
-                {
-                    continue; // the player's own value is already as fast or faster: leave it alone
-                }
-                if (!Tweak.Same(cur, desired)) changes[t.Key] = desired;
-            }
-            else if (ours && t.IsOn(cur, RamGb))
-            {
-                changes[t.Key] = OffValueFor(t, cur); // not in this preset: undo only what we did
+                cfg.TryGet(s.Key, out var cur);
+                if (included && !s.IsOn(cur)) changes[s.Key] = OnValue(s, cur);
+                else if (!included && s.IsOn(cur) && Journal.IsOurs(s.Key, cur)) changes[s.Key] = OffValue(s, cur);
             }
         }
         return changes;
     }
 
+    private string OnValue(Setting s, string cur) =>
+        // Back on after we switched it off: return to the player's own fast value, if they had one.
+        Journal.IsOurs(s.Key, cur) && Journal.BeforeOf(s.Key) is { } b && s.IsOn(b) ? b : s.On;
+
+    private string OffValue(Setting s, string cur) =>
+        Journal.IsOurs(s.Key, cur) && Journal.BeforeOf(s.Key) is { } b && !s.IsOn(b) ? b : s.Stock;
+
     /// <summary>Puts back every value RustTune changed that the player has not changed since.</summary>
     public Dictionary<string, string> UndoAllChanges(CfgFile cfg)
     {
-        var changes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var changes = NewChanges();
         foreach (var (key, e) in Journal.Entries)
             if (cfg.TryGet(key, out var cur) && Journal.IsOurs(key, cur))
                 changes[key] = e.Before;
@@ -225,11 +228,12 @@ public sealed class Tuner
     }
 
     /// <summary>Queues changes while the game runs (persisted, so they survive a RustTune restart).</summary>
-    public int Queue(CfgFile current, IReadOnlyDictionary<string, string> changes)
+    public int Queue(CfgFile current, IReadOnlyDictionary<string, string> changes, bool replace = false)
     {
+        if (replace) Journal.Pending.Clear();
         foreach (var (k, v) in changes)
         {
-            if (current.TryGet(k, out var cur) && Tweak.Same(cur, v)) Journal.Pending.Remove(k); // back to what the file has = cancel
+            if (current.TryGet(k, out var cur) && Values.Same(cur, v)) Journal.Pending.Remove(k); // back to what the file has = cancel
             else Journal.Pending[k] = v;
         }
         Journal.Save();
@@ -251,4 +255,6 @@ public sealed class Tuner
             throw;
         }
     }
+
+    private static Dictionary<string, string> NewChanges() => new(StringComparer.OrdinalIgnoreCase);
 }

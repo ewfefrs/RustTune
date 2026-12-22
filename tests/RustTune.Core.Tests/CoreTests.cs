@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using RustTune.Core;
 
 namespace RustTune.Core.Tests;
@@ -103,75 +103,62 @@ public class CfgFileTests
     }
 }
 
-public class TweakValueTests
+public class CatalogTests
 {
+    [Fact]
+    public void Ids_and_keys_are_unique()
+    {
+        Assert.Equal(TweakCatalog.All.Count, TweakCatalog.All.Select(t => t.Id).Distinct().Count());
+        var keys = TweakCatalog.All.SelectMany(t => t.Settings).Select(x => x.Key).ToList();
+        Assert.Equal(keys.Count, keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public void Every_switch_really_changes_something_and_can_be_switched_off()
+    {
+        foreach (var t in TweakCatalog.All)
+            foreach (var x in t.Settings)
+            {
+                Assert.True(x.IsOn(x.On), x.Key);
+                Assert.False(x.IsOn(x.Stock), $"{x.Key}: the stock value must not count as on");
+            }
+    }
+
+    [Fact]
+    public void Every_switch_is_described_in_both_languages()
+    {
+        foreach (var t in TweakCatalog.All)
+            foreach (var l in new[] { t.Title, t.What, t.Notice })
+            {
+                Assert.False(string.IsNullOrWhiteSpace(l.Ru), t.Id);
+                Assert.False(string.IsNullOrWhiteSpace(l.En), t.Id);
+                Assert.DoesNotMatch("[а-яА-Я]", l.En);
+            }
+    }
+
     [Theory]
-    [InlineData("gc.buffer", Direction.HigherIsFaster)]
-    [InlineData("tree.quality", Direction.LowerIsFaster)]
     [InlineData("graphics.drawdistance", Direction.LowerIsFaster)]
     [InlineData("graphics.lodbias", Direction.LowerIsFaster)]
-    [InlineData("effects.maxgibs", Direction.LowerIsFaster)]
-    [InlineData("graphics.hlod", Direction.Exact)]
     [InlineData("effects.ao", Direction.Exact)]
-    public void Directions_are_derived_correctly(string key, Direction expected) =>
-        Assert.Equal(expected, TweakCatalog.Find(key)!.Direction);
+    public void Directions_are_derived(string key, Direction expected) =>
+        Assert.Equal(expected, TweakCatalog.All.SelectMany(t => t.Settings).Single(x => x.Key == key).Direction);
 
     [Fact]
     public void A_players_own_faster_value_counts_as_on()
     {
-        var draw = TweakCatalog.Find("graphics.drawdistance")!;
-        Assert.True(draw.IsOn("800", 32));     // faster than our 1000
-        Assert.True(draw.IsOn("1000", 32));
-        Assert.False(draw.IsOn("1370", 32));
-        var gc = TweakCatalog.Find("gc.buffer")!;
-        Assert.True(gc.IsOn("8192", 32));
-        Assert.False(gc.IsOn("256", 32));
+        var x = TweakCatalog.Get("distance").Settings[0];
+        Assert.True(x.IsOn("800"));
+        Assert.True(x.IsOn("1000.0"));
+        Assert.False(x.IsOn("1370"));
     }
 
     [Fact]
-    public void Same_compares_numbers_and_booleans_sensibly()
+    public void Values_compare_sensibly()
     {
-        Assert.True(Tweak.Same("1", "1.0"));
-        Assert.True(Tweak.Same("0.5", "0.50"));
-        Assert.True(Tweak.Same("True", "true"));
-        Assert.False(Tweak.Same("1", "2"));
+        Assert.True(Values.Same("1", "1.0"));
+        Assert.True(Values.Same("True", "true"));
+        Assert.False(Values.Same("1", "2"));
     }
-
-    [Fact]
-    public void Catalog_is_consistent()
-    {
-        Assert.Equal(TweakCatalog.All.Count, TweakCatalog.All.Select(t => t.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        foreach (var t in TweakCatalog.All)
-        {
-            Assert.False(t.IsOn(t.Off, 32), $"{t.Key}: off value must not count as on");
-            foreach (var lv in Enum.GetValues<Level>())
-                Assert.DoesNotContain("\"", t.ValueFor(lv, 32) ?? "");
-            Assert.False(string.IsNullOrWhiteSpace(t.TitleRu));
-            Assert.True(t.En.Length > 30 && t.Ru.Length > 30);
-            // stronger levels are never slower than milder ones
-            string? safe = t.ValueFor(Level.Safe, 32), bal = t.ValueFor(Level.Balanced, 32), agg = t.ValueFor(Level.Aggressive, 32);
-            if (bal is not null && agg is not null) Assert.True(t.AtLeastAsFast(agg, bal), t.Key);
-            if (safe is not null && bal is not null) Assert.True(t.AtLeastAsFast(bal, safe), t.Key);
-        }
-    }
-
-    [Theory]
-    [InlineData("tree.quality", Level.Safe, "100")]        // found by the UI test: used to jump to 50
-    [InlineData("tree.quality", Level.Balanced, "100")]
-    [InlineData("tree.quality", Level.Aggressive, "50")]
-    [InlineData("graphics.drawdistance", Level.Safe, "1000")]
-    [InlineData("effects.maxgibs", Level.Balanced, "100")]
-    [InlineData("effects.maxgibs", Level.Aggressive, "25")]
-    public void A_switch_turned_on_uses_the_mildest_value_unless_in_max_mode(string key, Level mode, string expected) =>
-        Assert.Equal(expected, TweakCatalog.Find(key)!.OnValue(mode, 32));
-
-    [Theory]
-    [InlineData(32, "4096")]
-    [InlineData(16, "2048")]
-    [InlineData(12, "1024")]
-    [InlineData(8, "512")]
-    public void Gc_buffer_scales_with_ram(int ramGb, string expected) =>
-        Assert.Equal(expected, TweakCatalog.Find("gc.buffer")!.ValueFor(Level.Safe, ramGb));
 }
 
 public class JournalTests
@@ -190,20 +177,18 @@ public class JournalTests
     }
 
     [Fact]
-    public void Persists_entries_pending_and_mode()
+    public void Persists_entries_and_queue()
     {
         using var d = new TempDir();
         string cfg = d.File("client.cfg");
         var j = ChangeJournal.Load(cfg, d.File("j.json"));
         j.Record("gc.buffer", "256", "4096");
         j.Pending["tree.quality"] = "100";
-        j.Mode = Level.Aggressive;
         j.Save();
 
         var k = ChangeJournal.Load(cfg, d.File("j.json"));
         Assert.True(k.IsOurs("gc.buffer", "4096"));
         Assert.Equal("100", k.Pending["tree.quality"]);
-        Assert.Equal(Level.Aggressive, k.Mode);
     }
 
     [Fact]
@@ -231,151 +216,142 @@ public class JournalTests
 public class TunerTests
 {
     private const string Base =
-        "gc.buffer \"256\"\ngraphics.hlod \"False\"\ntree.quality \"200\"\nmesh.quality \"200\"\n" +
-        "graphics.drawdistance \"1370\"\neffects.ao \"True\"\nreflection.planarreflections \"True\"\n";
+        "tree.quality \"200\"\ntree.meshes \"100\"\nmesh.quality \"150\"\ngraphics.drawdistance \"1370\"\n" +
+        "effects.ao \"True\"\ngraphics.volumetric_clouds \"4\"\ngraphics.contactshadows \"True\"\n";
 
-    private static (TempDir Dir, Tuner Tuner) Make(string cfgText)
+    private sealed class Rig : IDisposable
     {
-        var d = new TempDir();
-        string cfg = d.File("client.cfg");
-        File.WriteAllText(cfg, cfgText);
-        var t = new Tuner(cfg, new BackupService(d.File("backups")), ChangeJournal.Load(cfg, d.File("journal.json")), 32);
-        return (d, t);
+        public TempDir Dir { get; } = new();
+        public Tuner Tuner { get; }
+        public Rig(string cfg)
+        {
+            string path = Dir.File("client.cfg");
+            File.WriteAllText(path, cfg);
+            Tuner = new Tuner(path, new BackupService(Dir.File("backups")), ChangeJournal.Load(path, Dir.File("journal.json")));
+        }
+        public CfgFile Cfg => CfgFile.Load(Tuner.CfgPath);
+        public string this[string key] { get { Cfg.TryGet(key, out var v); return v; } }
+        public void Preset(Preset p) => Tuner.Apply(Tuner.PresetChanges(Cfg, p), "p", true);
+        public void Switch(string id, bool on) => Tuner.Apply(Tuner.SwitchChanges(Cfg, TweakCatalog.Get(id), on), "s", true);
+        public bool IsOn(string id) => Tuner.IsOn(Cfg, TweakCatalog.Get(id));
+        public void Dispose() => Dir.Dispose();
     }
 
-    private static string Get(Tuner t, string key) { CfgFile.Load(t.CfgPath).TryGet(key, out var v); return v; }
-    private static void Preset(Tuner t, Level lv) => t.Apply(t.PresetChanges(CfgFile.Load(t.CfgPath), lv), "p", true);
+    [Fact]
+    public void One_switch_changes_all_its_settings_and_back()
+    {
+        using var r = new Rig(Base);
+        r.Switch("trees", true);
+        Assert.True(r.IsOn("trees"));
+        Assert.Equal(("50", "40"), (r["tree.quality"], r["tree.meshes"]));
+        r.Switch("trees", false);
+        Assert.False(r.IsOn("trees"));
+        Assert.Equal(("200", "100"), (r["tree.quality"], r["tree.meshes"]));   // the player's values, not the stock ones
+    }
 
     [Fact]
-    public void Recommended_preset_applies_its_values()
+    public void A_half_set_group_is_off_and_switching_on_keeps_the_stronger_half()
     {
-        var (d, t) = Make(Base);
-        using (d)
-        {
-            Preset(t, Level.Balanced);
-            Assert.Equal("4096", Get(t, "gc.buffer"));
-            Assert.Equal("True", Get(t, "graphics.hlod"));
-            Assert.Equal("100", Get(t, "tree.quality"));
-            Assert.Equal("1370", Get(t, "graphics.drawdistance")); // not part of Recommended
-            Assert.Equal("True", Get(t, "effects.ao"));
-        }
+        using var r = new Rig(Base.Replace("tree.quality \"200\"", "tree.quality \"10\""));
+        Assert.False(r.IsOn("trees"));
+        r.Switch("trees", true);
+        Assert.Equal(("10", "40"), (r["tree.quality"], r["tree.meshes"]));
+    }
+
+    [Fact]
+    public void Recommended_leaves_maximum_only_switches_alone()
+    {
+        using var r = new Rig(Base);
+        r.Preset(Core.Preset.Recommended);
+        Assert.Equal("1", r["graphics.volumetric_clouds"]);
+        Assert.Equal("1370", r["graphics.drawdistance"]);
+        Assert.Equal("True", r["effects.ao"]);
     }
 
     [Fact]
     public void Presets_never_make_a_players_own_faster_value_slower()
     {
-        var (d, t) = Make(Base.Replace("tree.quality \"200\"", "tree.quality \"30\"").Replace("graphics.drawdistance \"1370\"", "graphics.drawdistance \"800\""));
-        using (d)
-        {
-            Preset(t, Level.Aggressive);
-            Assert.Equal("30", Get(t, "tree.quality"));
-            Assert.Equal("800", Get(t, "graphics.drawdistance"));
-            Preset(t, Level.Safe);
-            Assert.Equal("30", Get(t, "tree.quality"));
-            Assert.Equal("800", Get(t, "graphics.drawdistance"));
-        }
+        using var r = new Rig(Base.Replace("\"1370\"", "\"800\"").Replace("mesh.quality \"150\"", "mesh.quality \"30\"").Replace("effects.ao \"True\"", "effects.ao \"False\""));
+        r.Preset(Core.Preset.Maximum);
+        r.Preset(Core.Preset.Recommended);
+        Assert.Equal(("800", "30", "False"), (r["graphics.drawdistance"], r["mesh.quality"], r["effects.ao"]));
     }
 
     [Fact]
-    public void Presets_never_switch_on_something_the_player_switched_off_themselves()
+    public void Going_from_maximum_to_recommended_undoes_only_what_RustTune_did()
     {
-        // The player turned ambient occlusion off on their own: "Recommended" must not turn it back on.
-        var (d, t) = Make(Base.Replace("effects.ao \"True\"", "effects.ao \"False\""));
-        using (d)
-        {
-            Preset(t, Level.Balanced);
-            Assert.Equal("False", Get(t, "effects.ao"));
-        }
+        using var r = new Rig(Base);
+        r.Preset(Core.Preset.Maximum);
+        Assert.Equal(("1000", "False"), (r["graphics.drawdistance"], r["effects.ao"]));
+        r.Preset(Core.Preset.Recommended);
+        Assert.Equal(("1370", "True"), (r["graphics.drawdistance"], r["effects.ao"]));
+        Assert.Equal("50", r["tree.quality"]);
     }
 
     [Fact]
-    public void Going_from_max_back_to_safe_undoes_only_what_RustTune_did()
+    public void Off_then_on_returns_to_the_players_own_fast_value()
     {
-        var (d, t) = Make(Base.Replace("mesh.quality \"200\"", "mesh.quality \"150\""));
-        using (d)
-        {
-            Preset(t, Level.Aggressive);
-            Assert.Equal("50", Get(t, "tree.quality"));
-            Assert.Equal("1000", Get(t, "graphics.drawdistance"));
-            Assert.Equal("False", Get(t, "effects.ao"));
-
-            Preset(t, Level.Safe);
-            Assert.Equal("200", Get(t, "tree.quality"));          // back to the player's value
-            Assert.Equal("150", Get(t, "mesh.quality"));          // the player's own value, not the stock 200
-            Assert.Equal("1370", Get(t, "graphics.drawdistance"));
-            Assert.Equal("True", Get(t, "effects.ao"));
-            Assert.Equal("4096", Get(t, "gc.buffer"));             // Safe keeps its own tweaks
-        }
+        using var r = new Rig(Base.Replace("\"1370\"", "\"800\""));
+        r.Switch("distance", false);
+        Assert.Equal("1600", r["graphics.drawdistance"]);
+        r.Switch("distance", true);
+        Assert.Equal("800", r["graphics.drawdistance"]);
     }
 
     [Fact]
-    public void Switch_off_restores_the_players_value_and_on_brings_ours_back()
+    public void Undo_restores_only_values_the_player_has_not_touched_since()
     {
-        var (d, t) = Make(Base);
-        using (d)
-        {
-            var draw = TweakCatalog.Find("graphics.drawdistance")!;
-            t.Apply(new Dictionary<string, string> { [draw.Key] = t.OnValueFor(draw, "1370") }, "s", true);
-            Assert.Equal("1000", Get(t, draw.Key));
-            t.Apply(new Dictionary<string, string> { [draw.Key] = t.OffValueFor(draw, "1000") }, "s", true);
-            Assert.Equal("1370", Get(t, draw.Key));               // not the catalog's 2000
-        }
+        using var r = new Rig(Base);
+        r.Preset(Core.Preset.Recommended);
+        var cfg = r.Cfg; cfg.Set("mesh.quality", "120"); cfg.Save();
+        r.Tuner.Apply(r.Tuner.UndoAllChanges(r.Cfg), "undo", true);
+        Assert.Equal(("200", "4", "120"), (r["tree.quality"], r["graphics.volumetric_clouds"], r["mesh.quality"]));
+        Assert.Empty(r.Tuner.UndoAllChanges(r.Cfg));
     }
 
     [Fact]
-    public void Switch_off_then_on_returns_to_the_players_own_fast_value()
+    public void Settings_missing_from_this_game_version_are_skipped()
     {
-        var (d, t) = Make(Base.Replace("graphics.drawdistance \"1370\"", "graphics.drawdistance \"800\""));
-        using (d)
-        {
-            var draw = TweakCatalog.Find("graphics.drawdistance")!;
-            t.Apply(new Dictionary<string, string> { [draw.Key] = t.OffValueFor(draw, "800") }, "s", true);
-            Assert.Equal(draw.Off, Get(t, draw.Key));
-            t.Apply(new Dictionary<string, string> { [draw.Key] = t.OnValueFor(draw, draw.Off) }, "s", true);
-            Assert.Equal("800", Get(t, draw.Key));
-        }
+        using var r = new Rig("tree.quality \"200\"\n");
+        r.Switch("trees", true);
+        Assert.True(r.IsOn("trees"));
+        Assert.Empty(Tuner.Present(r.Cfg, TweakCatalog.Get("clouds")));
+        Assert.False(r.IsOn("clouds"));
+        Assert.Equal("tree.quality \"50\"\n", File.ReadAllText(r.Tuner.CfgPath));
     }
 
     [Fact]
-    public void Undo_all_restores_only_values_the_player_has_not_touched_since()
+    public void Queue_shows_the_future_state_cancels_and_survives_a_failed_write()
     {
-        var (d, t) = Make(Base);
-        using (d)
-        {
-            Preset(t, Level.Balanced);
-            // the player later changes tree quality in the game menu
-            var cfg = CfgFile.Load(t.CfgPath);
-            cfg.Set("tree.quality", "120");
-            cfg.Save();
+        using var r = new Rig(Base);
+        var t = TweakCatalog.Get("trees");
+        Assert.Equal(2, r.Tuner.Queue(r.Cfg, r.Tuner.SwitchChanges(r.Cfg, t, true)));
+        Assert.True(r.Tuner.IsOn(r.Cfg, t) && r.Tuner.IsPending(t));
+        Assert.Equal("200", r["tree.quality"]);                       // the file is untouched while the game runs
+        Assert.Equal(0, r.Tuner.Queue(r.Cfg, r.Tuner.SwitchChanges(r.Cfg, t, false)));
 
-            t.Apply(t.UndoAllChanges(CfgFile.Load(t.CfgPath)), "undo", true);
-            Assert.Equal("256", Get(t, "gc.buffer"));
-            Assert.Equal("False", Get(t, "graphics.hlod"));
-            Assert.Equal("120", Get(t, "tree.quality"));          // the player's later choice is kept
-            Assert.Empty(t.UndoAllChanges(CfgFile.Load(t.CfgPath)));
-        }
+        r.Tuner.Queue(r.Cfg, r.Tuner.PresetChanges(r.Cfg, Core.Preset.Maximum));
+        r.Tuner.Queue(r.Cfg, r.Tuner.PresetChanges(r.Cfg, Core.Preset.Recommended), replace: true);
+        Assert.False(r.Tuner.Journal.Pending.ContainsKey("effects.ao")); // the later preset replaced the earlier one
+
+        File.Move(r.Tuner.CfgPath, r.Tuner.CfgPath + ".away");
+        Assert.ThrowsAny<IOException>(() => r.Tuner.ApplyPending());
+        Assert.NotEmpty(r.Tuner.Journal.Pending);
+        File.Move(r.Tuner.CfgPath + ".away", r.Tuner.CfgPath);
+        r.Tuner.ApplyPending();
+        Assert.Empty(r.Tuner.Journal.Pending);
+        Assert.Equal("50", r["tree.quality"]);
     }
+}
 
+public class MeasurementTests
+{
     [Fact]
-    public void Queue_cancels_when_switched_back_and_survives_a_failed_write()
+    public void Gain_is_relative_to_the_reference_and_missing_runs_have_no_number()
     {
-        var (d, t) = Make(Base);
-        using (d)
-        {
-            var cfg = CfgFile.Load(t.CfgPath);
-            Assert.Equal(1, t.Queue(cfg, new Dictionary<string, string> { ["tree.quality"] = "100" }));
-            Assert.Equal(0, t.Queue(cfg, new Dictionary<string, string> { ["tree.quality"] = "200" })); // back to file value = cancel
-
-            t.Queue(cfg, new Dictionary<string, string> { ["gc.buffer"] = "4096" });
-            File.Move(t.CfgPath, t.CfgPath + ".away");               // simulate the file being unavailable
-            Assert.ThrowsAny<IOException>(() => t.ApplyPending());
-            Assert.Equal("4096", t.Journal.Pending["gc.buffer"]);    // queue kept
-
-            File.Move(t.CfgPath + ".away", t.CfgPath);
-            Assert.Equal(1, t.ApplyPending().Changed);
-            Assert.Empty(t.Journal.Pending);
-            Assert.Equal("4096", Get(t, "gc.buffer"));
-        }
+        var m = Measurements.Parse("""{"reference":{"fps":80,"gpuMs":12,"cpuMs":6},"runs":{"clouds":{"fps":84,"gpuMs":11,"cpuMs":6}}}""");
+        Assert.Equal(5, m.GainPercent("clouds")!.Value, 3);
+        Assert.Null(m.GainPercent("debris"));
     }
 }
 
@@ -571,6 +547,25 @@ public class SystemInspectorTests
     [InlineData("GpuPreference=0;AutoHDREnable=1;", "AutoHDREnable=1;GpuPreference=2;")]
     public void Gpu_preference_merge_keeps_other_settings(string? existing, string expected) =>
         Assert.Equal(expected, SystemInspector.MergeGpuPreference(existing));
+
+    [Theory]
+    [InlineData("AMD Radeon(TM) Graphics", true)]
+    [InlineData("Intel(R) UHD Graphics 770", true)]
+    [InlineData("Intel(R) Iris(R) Xe Graphics", true)]
+    [InlineData("NVIDIA GeForce RTX 3060", false)]
+    [InlineData("AMD Radeon RX 6700 XT", false)]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", false)]
+    public void Integrated_graphics_are_recognised(string name, bool integrated) =>
+        Assert.Equal(integrated, SystemInspector.IsIntegrated(name));
+
+    [Fact]
+    public void Renderer_is_read_from_the_game_log()
+    {
+        using var d = new TempDir();
+        File.WriteAllText(d.File("output_log.txt"), "x\n2026-12-21T17:20:36.624Z|0x5fe0|    Renderer: NVIDIA GeForce RTX 3060 (ID=0x2487)\n");
+        Assert.Equal("NVIDIA GeForce RTX 3060", SystemInspector.LastRenderer(d.File("output_log.txt")));
+        Assert.Null(SystemInspector.LastRenderer(d.File("none.txt")));
+    }
 
     [Theory]
     [InlineData("NVIDIA GeForce RTX 3060", true)]

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -8,13 +8,16 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>RustTune.App</RootNamespace>
     <AssemblyName>RustTune</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\RustTune.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\RustTune.ico" />
+    <!-- Comparison clips and benchmark results are part of the program: nothing is downloaded at run time -->
+    <EmbeddedResource Include="Clips\*.*" LogicalName="clips/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Measurements\*.json" LogicalName="measurements/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

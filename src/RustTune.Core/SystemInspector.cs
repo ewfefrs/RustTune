@@ -65,8 +65,27 @@ public static class SystemInspector
     public static bool IsRealGpu(string name) =>
         !VirtualAdapterWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Graphics built into the processor.</summary>
+    public static bool IsIntegrated(string gpu) =>
+        Regex.IsMatch(gpu, @"Radeon(\(TM\))? (Vega \d+ )?Graphics$|Radeon \d{3}M|Intel\(R\) (U?HD|Iris)", RegexOptions.IgnoreCase);
+
+    public static string? LastRenderer(string logPath)
+    {
+        try
+        {
+            using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var r = new StreamReader(fs);
+            for (int i = 0; i < 400 && r.ReadLine() is { } line; i++)
+                if (Regex.Match(line, @"Renderer:\s+(.+?)\s*(\(ID=.*)?$") is { Success: true } m) return m.Groups[1].Value;
+        }
+        catch { /* no log yet */ }
+        return null;
+    }
+
     public static int GetRamGb()
     {
+        // What is installed (32), not what is left after the hardware takes its share (31.4).
+        if (GetPhysicallyInstalledSystemMemory(out long kb) && kb > 0) return (int)Math.Round(kb / 1024.0 / 1024);
         var m = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
         return GlobalMemoryStatusEx(ref m) ? (int)Math.Round(m.ullTotalPhys / 1024.0 / 1024 / 1024) : 16;
     }
@@ -132,30 +151,19 @@ public static class SystemInspector
                 "Rust can crash with 'out of memory' without a page file. Set it to system managed.",
                 "Rust может вылетать с «out of memory» без файла подкачки. Поставьте «по выбору системы»."));
 
-        // --- GPU selection ------------------------------------------------------------------
-        if (pc.Gpus.Count >= 2)
+        // --- Which GPU the game really used last time (from the game's own log) ---------------
+        if (rustGameDir is not null && LastRenderer(Path.Combine(rustGameDir, "output_log.txt")) is { } used)
         {
-            string gpus = string.Join(", ", pc.Gpus);
-            bool? ok = rustGameDir is null ? null : IsHighPerfGpuPreferenceSet(Path.Combine(rustGameDir, "RustClient.exe"));
-            if (ok == false)
-                list.Add(new("gpu", Severity.Warning, "Windows may run Rust on the wrong GPU", "Windows может запускать Rust не на той видеокарте",
-                    $"You have several GPUs ({gpus}). Tell Windows to use the high-performance one for RustClient.exe.",
-                    $"У вас несколько видеокарт ({gpus}). Укажите Windows использовать для RustClient.exe мощную.",
+            string? strong = pc.Gpus.FirstOrDefault(g => !IsIntegrated(g));
+            if (IsIntegrated(used) && strong is not null)
+                list.Add(new("gpu", Severity.Warning, "Rust runs on the weak graphics card", "Rust работает на слабой видеокарте",
+                    $"The game last started on {used}, although this PC has {strong}.",
+                    $"В последний раз игра запустилась на {used}, хотя в этом ПК есть {strong}.",
                     FixKind.SetGpuPreference));
             else
-                list.Add(new("gpu", Severity.Info, "Several GPUs detected", "Найдено несколько видеокарт",
-                    $"{gpus}. Tip: plug every monitor into the strong card; a monitor on the integrated GPU shares memory bandwidth with the CPU.",
-                    $"{gpus}. Совет: подключите все мониторы к мощной видеокарте; монитор на встроенной графике делит память с процессором."));
+                list.Add(new("gpu", Severity.Ok, "Graphics card", "Видеокарта",
+                    $"The game last ran on {used}.", $"В последний раз игра работала на {used}."));
         }
-
-        // --- Manual tips --------------------------------------------------------------------
-        if (pc.Cpu.Contains("AMD", StringComparison.OrdinalIgnoreCase))
-            list.Add(new("chipset", Severity.Info, "AMD chipset driver", "Драйвер чипсета AMD",
-                "Install the latest AMD chipset driver from amd.com: it adds Ryzen-aware power management.",
-                "Установите свежий драйвер чипсета с amd.com: он добавляет управление питанием, учитывающее Ryzen."));
-        list.Add(new("defender", Severity.Info, "Antivirus exclusion", "Исключение в антивирусе",
-            "Adding the Rust folder to Windows Security exclusions can reduce stutter while loading (needs admin; do it manually).",
-            "Добавление папки Rust в исключения Защитника Windows может уменьшить подлагивания при загрузке (нужны права админа, вручную)."));
         return list;
     }
 
@@ -247,6 +255,10 @@ public static class SystemInspector
         public uint dwLength, dwMemoryLoad;
         public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
     }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetPhysicallyInstalledSystemMemory(out long totalKb);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

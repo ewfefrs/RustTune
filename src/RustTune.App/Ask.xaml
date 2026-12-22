@@ -1,0 +1,15 @@
+<Window x:Class="RustTune.App.Ask"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="460" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource Slab}" BorderBrush="#5A5047" BorderThickness="1"
+        FontFamily="{StaticResource Body}" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <StackPanel Margin="24,20,24,20">
+        <TextBlock x:Name="Head" Style="{StaticResource H2}" FontSize="20"/>
+        <TextBlock x:Name="Text" Style="{StaticResource P}" Margin="0,8,0,20"/>
+        <StackPanel Orientation="Horizontal">
+            <Button x:Name="Yes" Style="{StaticResource Solid}" IsDefault="True" Click="Yes_Click" Margin="0,0,10,0"/>
+            <Button x:Name="No" Style="{StaticResource Plain}" IsCancel="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

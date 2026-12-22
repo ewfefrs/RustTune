@@ -3,253 +3,219 @@ using System.Globalization;
 namespace RustTune.Core;
 
 /// <summary>Which way a value has to move to give more FPS.</summary>
-public enum Direction
+public enum Direction { Exact, LowerIsFaster, HigherIsFaster }
+
+public enum Preset
 {
-    /// <summary>Only the exact value counts (on/off settings).</summary>
-    Exact,
-    /// <summary>Smaller numbers are faster (quality, distance, counts).</summary>
-    LowerIsFaster,
-    /// <summary>Bigger numbers are faster (gc.buffer).</summary>
-    HigherIsFaster,
+    /// <summary>Everything that gives FPS without spoiling the picture.</summary>
+    Recommended,
+    /// <summary>Every switch on.</summary>
+    Maximum,
 }
 
-public enum Level
+public enum Category { World, Light, Screen, Fights }
+
+public sealed record Loc(string Ru, string En)
 {
-    /// <summary>Little or no visible change, removes pure overhead.</summary>
-    Safe = 1,
-    /// <summary>Small visual cuts for a solid CPU gain. Recommended.</summary>
-    Balanced = 2,
-    /// <summary>Maximum FPS. The picture gets noticeably simpler.</summary>
-    Aggressive = 3,
+    public string Get(bool ru) => ru ? Ru : En;
 }
 
-/// <param name="Key">Rust console variable as it appears in client.cfg.</param>
-/// <param name="TitleEn">Short human title (English).</param>
-/// <param name="TitleRu">Short human title (Russian).</param>
-/// <param name="En">Plain-language explanation: what it is, why it helps, what you will notice (English).</param>
-/// <param name="Ru">Plain-language explanation (Russian).</param>
-/// <param name="CpuImpact">How much it helps a CPU-bound PC: 1 (little) .. 3 (a lot).</param>
-/// <param name="VisualCost">How much it changes the picture: 0 (nothing) .. 3 (very visible).</param>
-/// <param name="Safe">Value applied from the Safe level up (null = not part of that level).</param>
-/// <param name="Balanced">Value applied from the Balanced level up.</param>
-/// <param name="Aggressive">Value applied at the Aggressive level.</param>
-/// <param name="Off">Stock-like value used when the switch is turned off and no better original is known.</param>
-public sealed record Tweak(
-    string Key, string TitleEn, string TitleRu, string En, string Ru, int CpuImpact, int VisualCost,
-    string? Safe, string? Balanced, string? Aggressive, string Off)
+/// <param name="Key">Rust console variable, exactly as it appears in client.cfg.</param>
+/// <param name="On">Value RustTune sets.</param>
+/// <param name="Stock">Value of the game's own "High" preset (or the game default). Used for switching off when the player's own value is unknown.</param>
+public sealed record Setting(string Key, string On, string Stock)
 {
-    /// <summary>The lowest level this tweak belongs to (decides the group it is shown in).</summary>
-    public Level Group => Safe is not null || Key == "gc.buffer" ? Level.Safe : Balanced is not null ? Level.Balanced : Level.Aggressive;
+    public Direction Direction =>
+        !Values.Number(On, out var on) || !Values.Number(Stock, out var stock) || on == stock ? Direction.Exact
+        : on < stock ? Direction.LowerIsFaster : Direction.HigherIsFaster;
 
-    /// <summary>The value this tweak sets at the given level, or null if it is not part of that level.</summary>
-    public string? ValueFor(Level level, int ramGb)
-    {
-        if (Key == "gc.buffer")
-            return GcBufferFor(ramGb);
-
-        return level switch
-        {
-            Level.Aggressive => Aggressive ?? Balanced ?? Safe,
-            Level.Balanced => Balanced ?? Safe,
-            _ => Safe,
-        };
-    }
-
-    /// <summary>
-    /// The value a switch sets when turned on in the given mode. If the tweak is not part of that mode,
-    /// its mildest optimized value is used (never jump straight to the harshest one).
-    /// </summary>
-    public string OnValue(Level mode, int ramGb) =>
-        ValueFor(mode, ramGb) ?? ValueFor(Group, ramGb) ?? ValueFor(Level.Aggressive, ramGb)!;
-
-    /// <summary>Every value that counts as "this optimization is on".</summary>
-    public IReadOnlySet<string> OnValues(int ramGb) =>
-        new[] { ValueFor(Level.Safe, ramGb), ValueFor(Level.Balanced, ramGb), ValueFor(Level.Aggressive, ramGb) }
-            .Where(v => v is not null).Select(v => v!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Derived from the catalog: if the optimized numbers are below the stock one, lower is faster.</summary>
-    public Direction Direction
-    {
-        get
-        {
-            if (Key == "gc.buffer") return Direction.HigherIsFaster;
-            var on = new[] { Safe, Balanced, Aggressive }.Where(v => v is not null).ToList();
-            if (on.Count == 0 || !Num(Off, out double off) || !on.All(v => Num(v, out _))) return Direction.Exact;
-            Num(on[0], out double first);
-            return first < off ? Direction.LowerIsFaster : Direction.HigherIsFaster;
-        }
-    }
-
-    public static bool Num(string? s, out double d) =>
-        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
-
-    /// <summary>Equal as numbers ("1" == "1.0") or, otherwise, as text ignoring case ("True" == "true").</summary>
-    public static bool Same(string? a, string? b)
-    {
-        if (a is null || b is null) return a == b;
-        if (Num(a, out var x) && Num(b, out var y)) return Math.Abs(x - y) < 1e-9;
-        return string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>True when value <paramref name="a"/> gives at least as much FPS as value <paramref name="b"/>.</summary>
+    /// <summary>True when value a gives at least as much FPS as value b.</summary>
     public bool AtLeastAsFast(string a, string b)
     {
-        if (Same(a, b)) return true;
-        if (Direction == Direction.Exact || !Num(a, out var x) || !Num(b, out var y)) return false;
+        if (Values.Same(a, b)) return true;
+        if (Direction == Direction.Exact || !Values.Number(a, out var x) || !Values.Number(b, out var y)) return false;
         return Direction == Direction.LowerIsFaster ? x <= y : x >= y;
     }
 
-    /// <summary>
-    /// The switch shows "on" when the current value is at least as fast as the mildest optimized value,
-    /// so a player who already set e.g. a shorter view distance than ours is not "un-optimized" by us.
-    /// </summary>
-    public bool IsOn(string? current, int ramGb) =>
-        current is not null && OnValues(ramGb).Any(v => AtLeastAsFast(current, v));
-
-    /// <summary>
-    /// The garbage-collector buffer should be generous but must never starve the OS,
-    /// so it scales with installed RAM.
-    /// </summary>
-    public static string GcBufferFor(int ramGb) => ramGb switch
-    {
-        >= 24 => "4096",
-        >= 15 => "2048",
-        >= 10 => "1024",
-        _ => "512",
-    };
+    /// <summary>The player's value counts as "on" when it is at least as fast as ours.</summary>
+    public bool IsOn(string current) => AtLeastAsFast(current, On);
 }
 
-/// <summary>
-/// The list of known-safe Rust client variables. All of them can be changed in-game too;
-/// RustTune just changes them in one go, with a backup. Only keys that already exist in
-/// the user's client.cfg are touched.
-/// </summary>
+public static class Values
+{
+    public static bool Number(string? s, out double d) =>
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
+
+    /// <summary>Equal as numbers ("1" == "1.0") or as text ignoring case ("True" == "true").</summary>
+    public static bool Same(string? a, string? b)
+    {
+        if (a is null || b is null) return a == b;
+        if (Number(a, out var x) && Number(b, out var y)) return Math.Abs(x - y) < 1e-6;
+        return string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>One switch in the list. It may change several related game settings at once.</summary>
+/// <param name="Id">Stable id: also the name of the comparison clip and of the measurement.</param>
+/// <param name="What">What the setting is and why it costs FPS.</param>
+/// <param name="Notice">What the player will see after switching it on.</param>
+public sealed record Tweak(
+    string Id, Category Category, Preset From, Loc Title, Loc What, Loc Notice, params Setting[] Settings);
+
 public static class TweakCatalog
 {
-    public static IReadOnlyList<Tweak> All { get; } = new List<Tweak>
+    public static readonly IReadOnlyDictionary<Category, Loc> Categories = new Dictionary<Category, Loc>
     {
-        // ======== Group 1: pure overhead, the picture does not change ==============================
-        new("gc.buffer",
-            "Fewer micro-freezes", "Меньше микро-подвисаний",
-            "Every few seconds the game cleans up unused memory and the picture freezes for a split second. This gives that cleanup more room (the size is chosen for your RAM), so the freezes become rarer.",
-            "Раз в несколько секунд игра «убирает мусор» из памяти, и картинка на долю секунды замирает. Мы даём этой уборке больше места (размер подбирается под вашу ОЗУ), и подвисаний становится меньше.",
-            3, 0, "4096", null, null, "256"),
-        new("graphics.hlod",
-            "Simpler far-away buildings", "Далёкие постройки проще для процессора",
-            "Far-away buildings and rocks are merged into simple shapes, so the processor has far fewer separate objects to draw. Nothing changes up close.",
-            "Далёкие постройки и скалы объединяются в простые формы, и процессору нужно рисовать гораздо меньше отдельных предметов. Вблизи ничего не меняется.",
-            3, 0, "True", null, null, "False"),
-        new("graphics.collapserenderers",
-            "Glue small parts together", "Склеивание мелких деталей",
-            "Objects made of many tiny parts are drawn as one piece. Fewer drawing commands means a higher FPS. The picture stays the same.",
-            "Предметы из множества мелких деталей рисуются как единое целое. Меньше команд на отрисовку — выше FPS. Картинка остаётся той же.",
-            2, 0, "True", null, null, "False"),
-        new("graphics.aggressiveshadowlod",
-            "Simple models in shadows", "Простые модели в тенях",
-            "Shadows are cast by simplified versions of objects. You cannot tell the difference by eye, but the processor does less work.",
-            "Тени отбрасывают упрощённые версии предметов. На глаз разницы не видно, а работы для процессора меньше.",
-            2, 0, "True", null, null, "False"),
-        new("graphics.aggressiveshadowlodwearable",
-            "Simple clothing in shadows", "Простая одежда в тенях",
-            "Same idea for the clothes and armor of players: their shadows use simpler models.",
-            "То же самое для одежды и брони игроков: тени от них строятся по упрощённым моделям.",
-            1, 0, "True", null, null, "False"),
-        new("rgbeffects.enabled",
-            "Stop RGB lighting control from the game", "Не управлять RGB-подсветкой из игры",
-            "Rust can change the lights of Razer / SteelSeries keyboards and mice and spends resources on it. Turn this on to save them. Only affects those devices' lighting while you play.",
-            "Rust умеет менять подсветку клавиатур и мышей Razer / SteelSeries и тратит на это ресурсы. Включите, чтобы их сэкономить. Затрагивает только подсветку этих устройств во время игры.",
-            1, 0, "False", null, null, "True"),
-        new("reflection.planarreflections",
-            "Turn off mirror reflections", "Отключить зеркальные отражения",
-            "Reflections on water and glass make the game draw the whole scene a second time, which is very heavy for the processor. Without them those surfaces look a little plainer.",
-            "Отражения на воде и стекле заставляют игру рисовать всю сцену второй раз, а это очень тяжело для процессора. Без них такие поверхности выглядят чуть проще.",
-            3, 1, "False", null, null, "True"),
-        new("player.footikdistance",
-            "Simpler footsteps of far players", "Упрощённые шаги далёких игроков",
-            "Players' legs adapt to uneven ground only when they are close to you. Further away a standard walking animation is used. You will hardly notice.",
-            "Ноги игроков подстраиваются под неровности земли только когда они рядом с вами. Дальше используется обычная анимация ходьбы. Вы вряд ли заметите.",
-            2, 0, "10", null, "5", "30"),
-        new("effects.maxgibs",
-            "Fewer debris pieces", "Меньше осколков и обломков",
-            "Explosions and kills throw fewer small pieces. In big fights this saves a lot of FPS.",
-            "Взрывы и убийства разбрасывают меньше мелких обломков. В больших замесах это сильно спасает FPS.",
-            2, 1, "100", null, "25", "1000"),
-        new("grass.displacement",
-            "Grass does not bend", "Трава не приминается",
-            "Grass no longer bends when you or others walk through it. Looks slightly less alive, costs less.",
-            "Трава больше не приминается, когда вы или другие игроки идут по ней. Выглядит чуть менее живо, зато дешевле.",
-            2, 1, "False", null, null, "True"),
-
-        // ======== Group 2: small visual cuts ========================================================
-        new("tree.quality",
-            "Simpler trees", "Деревья проще",
-            "Trees are a huge part of everything the processor has to draw. Lowering their detail and distance gives a solid FPS gain, especially in forests.",
-            "Деревья — огромная часть всего, что должен рисовать процессор. Снижение их детализации и дальности даёт хороший прирост FPS, особенно в лесу.",
-            3, 2, null, "100", "50", "200"),
-        new("mesh.quality",
-            "Simpler models in the distance", "Модели вдали проще",
-            "Objects switch to low-detail versions earlier. Up close everything looks the same, far away it is a bit blockier.",
-            "Предметы раньше переключаются на версии попроще. Вблизи всё выглядит так же, вдали — чуть угловатее.",
-            3, 2, null, "100", "50", "200"),
-        new("particle.quality",
-            "Fewer particles", "Меньше частиц",
-            "Less smoke, sparks and dust in effects. Fights with lots of effects run more smoothly.",
-            "Меньше дыма, искр и пыли в эффектах. Бои с множеством эффектов идут плавнее.",
-            2, 1, null, "50", "25", "100"),
-        new("graphics.contactshadows",
-            "No tiny contact shadows", "Без мелких контактных теней",
-            "Turns off the tiny extra shadows where objects touch each other or the ground. Barely visible.",
-            "Отключает мелкие дополнительные тени в местах, где предметы касаются друг друга или земли. Почти незаметно.",
-            1, 1, null, "False", null, "True"),
-
-        // ======== Group 3: maximum FPS ==============================================================
-        new("graphics.drawdistance",
-            "Shorter view distance", "Меньше дальность прорисовки",
-            "The game draws the world only up to a shorter distance. The biggest single FPS gain, and also the most visible: far objects pop in later.",
-            "Мир рисуется на меньшую дальность. Самый большой прирост FPS и самая заметная потеря: далёкие объекты появляются позже.",
-            3, 3, null, null, "1000", "2000"),
-        new("graphics.lodbias",
-            "Low-detail models sooner", "Раньше переключаться на простые модели",
-            "Objects drop to their simple versions at a shorter distance. More FPS, a bit blockier mid-range.",
-            "Предметы быстрее переходят на простые версии. FPS выше, на средней дальности картинка чуть угловатее.",
-            2, 2, null, null, "0.5", "1"),
-        new("grass.quality",
-            "Much less grass", "Намного меньше травы",
-            "Grass is thinned out a lot. Big gain on open fields, but you also lose grass as cover.",
-            "Траву сильно прореживают. Большой прирост на открытых полях, но и укрытие в траве пропадает.",
-            2, 2, null, null, "25", "100"),
-        new("decor.quality",
-            "Fewer small decorations", "Меньше мелких декораций",
-            "Fewer small stones, plants and clutter lying around. The world looks emptier but runs faster.",
-            "Меньше мелких камней, растений и мусора на земле. Мир выглядит пустее, но работает быстрее.",
-            2, 2, null, null, "50", "100"),
-        new("graphics.shadowlights",
-            "No shadows from lamps", "Без теней от ламп",
-            "Lamps, flashlights and other light sources stop casting shadows. Noticeably less work, but nights look flatter.",
-            "Лампы, фонари и другие источники света перестают отбрасывать тени. Работы заметно меньше, но ночью картинка плоскее.",
-            2, 2, null, null, "0", "1"),
-        new("effects.ao",
-            "No extra darkening in corners", "Без затемнения в складках",
-            "Turns off the soft darkening in corners and gaps (ambient occlusion). Scenes look a little flatter.",
-            "Отключает мягкое затемнение в углах и щелях (ambient occlusion). Сцены выглядят чуть более плоскими.",
-            1, 2, null, null, "False", "True"),
-        new("effects.shafts",
-            "No sun rays", "Без лучей света",
-            "Turns off the visible beams of sunlight through trees and clouds (god rays).",
-            "Отключает видимые лучи солнца сквозь деревья и облака.",
-            1, 2, null, null, "False", "True"),
-        new("sss.enabled",
-            "Simpler skin", "Кожа проще",
-            "Turns off the soft light-through-skin effect on characters. Hard to notice in a fight.",
-            "Отключает эффект просвечивания света сквозь кожу персонажей. В бою заметить трудно.",
-            1, 1, null, null, "False", "True"),
-        new("effects.lensdirt",
-            "No dirt on the lens", "Без «грязи» на объективе",
-            "Turns off the dirty-lens effect when you look at bright lights.",
-            "Отключает эффект грязного объектива при взгляде на яркий свет.",
-            1, 1, null, null, "False", "True"),
+        [Category.World] = new("Мир", "World"),
+        [Category.Light] = new("Небо, свет и тени", "Sky, light and shadows"),
+        [Category.Screen] = new("Экранные эффекты", "Screen effects"),
+        [Category.Fights] = new("Бои, погода, люди", "Fights, weather, players"),
     };
 
-    public static Tweak? Find(string key) =>
-        All.FirstOrDefault(t => string.Equals(t.Key, key, StringComparison.OrdinalIgnoreCase));
+    public static IReadOnlyList<Tweak> All { get; } = new Tweak[]
+    {
+        // ---------------------------------------------------------------- world
+        new("distance", Category.World, Preset.Maximum,
+            new("Дальность прорисовки 1000 м", "Draw distance 1000 m"),
+            new("Всё, что дальше километра, игра не рисует. На «Высоких» граница стоит на 1600 м.",
+                "The game stops drawing anything past one kilometre. On High the limit is 1600 m."),
+            new("Дальние горы и постройки пропадают из вида. Игроков на таком расстоянии и так не разглядеть.",
+                "Distant hills and buildings disappear. You could not make out players at that range anyway."),
+            new Setting("graphics.drawdistance", "1000", "1600")),
+        new("trees", Category.World, Preset.Recommended,
+            new("Деревья попроще", "Simpler trees"),
+            new("Деревья раньше переходят на облегчённые модели, а дальние превращаются в плоские картинки.",
+                "Trees switch to lighter models sooner, and far ones become flat images."),
+            new("Вблизи деревья те же. На средней дистанции крона чуть грубее.",
+                "Trees next to you look the same. At mid range the crowns are a little rougher."),
+            new Setting("tree.quality", "50", "140"), new Setting("tree.meshes", "40", "70")),
+        new("models", Category.World, Preset.Recommended,
+            new("Предметы и постройки попроще", "Simpler objects and buildings"),
+            new("Камни, бочки, стены и монументы раньше переходят на модели с меньшим числом полигонов.",
+                "Rocks, barrels, walls and monuments switch to lower-polygon models sooner."),
+            new("Мелкие детали пропадают уже в паре десятков метров.",
+                "Small details vanish a few dozen metres away."),
+            new Setting("mesh.quality", "50", "140")),
+        new("lod", Category.World, Preset.Maximum,
+            new("Детализация падает раньше", "Detail drops off sooner"),
+            new("Общий множитель: на каком расстоянии любой объект меняет модель на упрощённую.",
+                "A global multiplier for the distance at which any object swaps to a simpler model."),
+            new("При движении заметнее, как объекты «перещёлкиваются».",
+                "While moving you will notice objects popping between versions more often."),
+            new Setting("graphics.lodbias", "0.5", "0.9")),
+        new("grass", Category.World, Preset.Recommended,
+            new("Трава реже и ближе", "Shorter-range, thinner grass"),
+            new("Меньше травинок, и рисуются они только рядом с вами.",
+                "Fewer blades, and they are only drawn near you."),
+            new("Поля выглядят лысее, зато в траве легче заметить лут и лежащего игрока.",
+                "Fields look barer, but loot and prone players are easier to spot."),
+            new Setting("grass.quality", "30", "70")),
+        new("decor", Category.World, Preset.Recommended,
+            new("Меньше мелочи на земле", "Less clutter on the ground"),
+            new("Камушки, ветки, кустики и прочий мусор, который ни на что не влияет.",
+                "Pebbles, twigs, small bushes and other litter that has no gameplay effect."),
+            new("Земля чище. Собираемые ресурсы не пропадают.",
+                "The ground is cleaner. Resources you can pick up stay."),
+            new Setting("decor.quality", "20", "70")),
+        new("ground", Category.World, Preset.Recommended,
+            new("Плоская земля без рельефа", "Flat ground without relief"),
+            new("Отключает имитацию объёма на текстуре земли и упрощает сам ландшафт вдали.",
+                "Turns off the fake depth on ground textures and simplifies distant terrain."),
+            new("Песок и камни под ногами выглядят более плоскими.",
+                "Sand and stones under your feet look flatter."),
+            new Setting("graphics.parallax", "0", "1"), new Setting("terrain.quality", "40", "70")),
+
+        // ---------------------------------------------------------------- light
+        new("clouds", Category.Light, Preset.Recommended,
+            new("Облака низкого качества", "Low-quality clouds"),
+            new("Объёмные облака целиком считает видеокарта. На «Высоких» стоит третья ступень из четырёх, здесь первая.",
+                "The graphics card computes the volumetric clouds. High uses step three of four, this uses step one."),
+            new("Облака мягче и расплывчатее. На земле ничего не меняется.",
+                "Clouds are softer and blurrier. Nothing changes on the ground."),
+            new Setting("graphics.volumetric_clouds", "1", "3")),
+        new("shadows", Category.Light, Preset.Recommended,
+            new("Простые тени", "Simple shadows"),
+            new("Тени ниже разрешением, без размытия и только в пределах 100 м вместо 600 м.",
+                "Lower-resolution shadows, no soft edges, and only within 100 m instead of 600 m."),
+            new("Края теней резче, вдали теней нет.",
+                "Shadow edges are harder and distant shadows are gone."),
+            new Setting("graphicssettings.shadowqualitypreset", "0", "2"),
+            new Setting("graphicssettings.shadowmapresolution", "0", "2"),
+            new Setting("graphicssettings.numshadowcascades", "2", "4"),
+            new Setting("graphicssettings.shadowdistance", "100", "600"),
+            new Setting("graphics.shadowmode", "2", "3"),
+            new Setting("graphics.shadowlights", "1", "2"),
+            new Setting("graphics.grassshadowsenabled", "False", "True")),
+        new("contact", Category.Light, Preset.Recommended,
+            new("Без контактных теней", "No contact shadows"),
+            new("Тонкая полоска тени там, где предмет касается земли. Считается отдельным проходом по всему экрану.",
+                "The thin line of shadow where an object touches the ground. It is a separate full-screen pass."),
+            new("Предметы чуть слабее «стоят» на земле.",
+                "Objects look slightly less grounded."),
+            new Setting("graphics.contactshadows", "False", "True")),
+        new("ao", Category.Light, Preset.Maximum,
+            new("Без затемнения в углах", "No darkening in corners"),
+            new("Ambient occlusion: мягкая тень в складках, под кустами и в углах комнат.",
+                "Ambient occlusion: the soft shade in crevices, under bushes and in room corners."),
+            new("Картинка площе, зато в тёмных углах базы видно лучше.",
+                "The picture is flatter, but dark corners of a base are easier to see into."),
+            new Setting("effects.ao", "False", "True")),
+        new("water", Category.Light, Preset.Recommended,
+            new("Простая вода", "Simple water"),
+            new("Отключает зеркальные отражения: ради них игра рисует часть сцены второй раз.",
+                "Turns off mirror reflections, for which the game draws part of the scene a second time."),
+            new("Вода матовая, берег в ней не отражается.",
+                "Water is matte and the shore is not mirrored in it."),
+            new Setting("reflection.planarreflections", "False", "True"),
+            new Setting("water.quality", "0", "2"), new Setting("water.reflections", "0", "2")),
+
+        // ---------------------------------------------------------------- screen
+        new("camera", Category.Screen, Preset.Recommended,
+            new("Чистый экран", "Clean screen"),
+            new("Свечение ярких мест, лучи солнца, «грязь» на линзе и затемнение по краям кадра.",
+                "Glow around bright spots, sun rays, dirt on the lens and dark screen edges."),
+            new("Солнце и лампы меньше слепят, края экрана светлее.",
+                "The sun and lamps blind you less, and the screen edges are brighter."),
+            new Setting("effects.bloom", "False", "True"), new Setting("effects.shafts", "False", "True"),
+            new Setting("effects.lensdirt", "False", "True"), new Setting("effects.vignet", "False", "True")),
+
+        // ---------------------------------------------------------------- fights
+        new("debris", Category.Fights, Preset.Recommended,
+            new("Меньше обломков", "Fewer debris pieces"),
+            new("Каждый обломок стены или двери — отдельный предмет с физикой. В рейде их сотни.",
+                "Every chunk of a wall or door is a separate object with physics. A raid makes hundreds of them."),
+            new("Стены разваливаются на меньшее число кусков.",
+                "Walls break into fewer pieces."),
+            new Setting("effects.maxgibs", "100", "1000")),
+        new("particles", Category.Fights, Preset.Recommended,
+            new("Меньше дыма и искр", "Less smoke and fewer sparks"),
+            new("Частицы в эффектах взрывов, костров и попаданий.",
+                "Particles in explosions, campfires and hits."),
+            new("Дым после взрыва жиже, сквозь него лучше видно.",
+                "Smoke after an explosion is thinner and easier to see through."),
+            new Setting("particle.quality", "40", "70")),
+        new("rain", Category.Fights, Preset.Recommended,
+            new("Простой дождь", "Simple rain"),
+            new("Новая погода считает мокрые поверхности и блики в каплях. По словам разработчиков, стоит и процессора, и видеокарты.",
+                "The new weather computes wet surfaces and light in the drops. By the developers' own note it costs both CPU and GPU."),
+            new("В дождь поверхности не блестят. В сухую погоду разницы нет.",
+                "Surfaces do not glisten in the rain. No difference in dry weather."),
+            new Setting("graphics.advancedweather", "False", "True")),
+        new("feet", Category.Fights, Preset.Recommended,
+            new("Ноги дальних игроков без подстройки", "No foot placement for far players"),
+            new("Игра подгоняет ступни каждого игрока под рельеф. Дальше 10 метров это не разглядеть.",
+                "The game fits every player's feet to the terrain. Beyond 10 metres you cannot see it."),
+            new("Практически ничего. Полезно там, где вокруг много людей.",
+                "Practically nothing. Helps where many people are around."),
+            new Setting("player.footikdistance", "10", "30")),
+        new("bend", Category.Fights, Preset.Maximum,
+            new("Трава не приминается", "Grass does not bend"),
+            new("Трава расступается перед игроками и машинами. Без этого видеокарте чуть легче.",
+                "Grass parts in front of players and vehicles. Without it the graphics card has slightly less to do."),
+            new("По шевелению травы больше не заметить того, кто в ней ползёт.",
+                "You can no longer spot someone crawling by the moving grass."),
+            new Setting("grass.displacement", "False", "True")),
+    };
+
+    public static Tweak Get(string id) => All.First(t => t.Id == id);
 }

@@ -1,0 +1,70 @@
+<UserControl x:Class="RustTune.App.BenchPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources><BooleanToVisibilityConverter x:Key="Vis"/></UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Margin="26,22,26,26" MaxWidth="1240">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="44"/>
+                <ColumnDefinition Width="1.25*"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock x:Name="Title" Style="{StaticResource H1}"/>
+                <TextBlock x:Name="Intro" Style="{StaticResource Quiet}" Margin="0,4,0,6"/>
+                <ItemsControl x:Name="Steps" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,11,0,12">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding Number}" Width="26" Foreground="{StaticResource Ash}" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" FontSize="16"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Text}" Style="{StaticResource P}"/>
+                                        <DockPanel Visibility="{Binding HasCommand, Converter={StaticResource Vis}}" Margin="0,9,0,0">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Solid}" Content="{Binding CopyText}" Click="Copy_Click" Margin="8,0,0,0"/>
+                                            <Border Background="{StaticResource Raised}" Padding="11,6">
+                                                <TextBlock Text="{Binding Command}" FontFamily="{StaticResource Mono}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            </Border>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="Limit" Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock x:Name="ResultsTitle" Style="{StaticResource H1}"/>
+                <TextBlock x:Name="State" Style="{StaticResource Quiet}" Margin="0,4,0,0"/>
+                <StackPanel x:Name="Result" Orientation="Horizontal" Margin="0,16,0,2">
+                    <TextBlock x:Name="Big" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" FontWeight="Bold" FontSize="46" VerticalAlignment="Bottom"/>
+                    <TextBlock x:Name="Diff" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" FontSize="24" VerticalAlignment="Bottom" Margin="16,0,0,6"/>
+                </StackPanel>
+                <TextBlock x:Name="Verdict" Style="{StaticResource P}" Margin="0,0,0,16"/>
+                <ListBox x:Name="Runs" Style="{StaticResource Rows}" ItemContainerStyle="{StaticResource Row}" SelectionChanged="Runs_SelectionChanged" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid MinHeight="42">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="112"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,5,8,6">
+                                    <TextBlock Text="{Binding Settings}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding When}" Foreground="{StaticResource Ash}" FontSize="12"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Fps}" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" FontSize="18" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Diff}" Foreground="{Binding Brush}" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" FontSize="15" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                <Button Grid.Column="3" Style="{StaticResource TextLink}" Content="{Binding RemoveText}" FontSize="13" VerticalAlignment="Center" Click="Remove_Click"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="ListNote" Style="{StaticResource Quiet}" FontSize="12" LineHeight="17" Margin="0,12,0,0"/>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

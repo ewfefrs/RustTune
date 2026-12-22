@@ -113,7 +113,7 @@ public sealed class BackupRow(BackupEntry entry, bool ru)
         "original" when Entry.OriginalName == "keys.cfg" => ru ? "Самые первые бинды, до RustTune" : "The very first binds, before RustTune",
         "original" => ru ? "Самые первые настройки, до RustTune" : "The very first settings, before RustTune",
         "binds" => ru ? "Перед изменением биндов" : "Before changing binds",
-        "switch" => ru ? "Перед переключением настройки" : "Before flipping a switch",
+        "switch" or "comfort" => ru ? "Перед переключением настройки" : "Before flipping a switch",
         "queued" => ru ? "Перед отложенными изменениями" : "Before queued changes",
         "undo-all" => ru ? "Перед возвратом настроек" : "Before undoing changes",
         "before-restore" => ru ? "Перед восстановлением копии" : "Before restoring a copy",

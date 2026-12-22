@@ -13,6 +13,8 @@
 - 18 настроек с переключателями. У каждой написано, что это и что вы заметите.
 - Два готовых набора. Для них измерен прирост и снято сравнение «было / стало».
 - Бинды: 16 готовых (автобег, приближение, журнал боя и другие), быстрый крафт с выбором предмета по иконке и свой бинд из нескольких действий. Видно, какая клавиша занята и чем.
+- Удобство: 11 скрытых настроек и мелочей. Камера не качается, нет красной пелены при ранении, нет подсказок и ошибок поверх игры, быстрый крафт без паузы.
+- Замер FPS: Rust прогоняет свой бенчмарк, RustTune читает результат и показывает, что настройки дали именно у вас.
 - «Вернуть как было» возвращает то, что поменял RustTune. Ваши собственные настройки остаются.
 - Если Rust запущен, изменения применятся, когда вы из него выйдете: игра перезаписывает свой файл при закрытии.
 - Перед изменениями сохраняются копии `client.cfg` и `keys.cfg`.
@@ -49,6 +51,8 @@ A free program that tunes Rust's graphics for FPS and shows, in footage from the
 - 18 settings with switches, each with a note on what it is and what you will notice.
 - Two presets with a measured gain and a before/after comparison.
 - Binds: 16 ready-made ones (auto-run, zoom, combat log and more), quick craft picked by item icon, and your own bind built from several actions. It shows which keys are taken and by what.
+- Comfort: 11 hidden settings and small annoyances. Steady camera, no red overlay when hurt, no tips or errors over the game, quick craft without the pause.
+- Measure: Rust runs its own benchmark, RustTune reads the result and shows what the settings gave on your computer.
 - "Undo everything" puts back what RustTune changed. Your own settings stay.
 - If Rust is running, changes apply when you quit it, because the game rewrites its file on exit.
 - Copies of `client.cfg` and `keys.cfg` are saved before changes.

@@ -40,6 +40,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         FitToScreen();
+        PageComfort.Toggled += OnComfortToggled;
+        PageComfort.UndoAsked += () => Undo(comfort: true);
         _rustRunning = ProcessGuard.IsRustRunning();
         UseRust(SteamLocator.FindRust());
         _timer.Tick += (_, _) => OnTick();
@@ -103,12 +105,15 @@ public partial class MainWindow : Window
         if (!_ready) return;
         PageGraphics.Visibility = Show(NavGraphics);
         PageBinds.Visibility = Show(NavBinds);
+        PageComfort.Visibility = Show(NavComfort);
+        PageBench.Visibility = Show(NavBench);
         PagePc.Visibility = Show(NavPc);
         PageBackups.Visibility = Show(NavBackups);
         PageAbout.Visibility = Show(NavAbout);
         if (NavPc.IsChecked == true) { RefreshApps(); RefreshHigh(); _ = RefreshChecksAsync(); }
         if (NavBackups.IsChecked == true) RefreshBackups();
         if (NavBinds.IsChecked == true) PageBinds.Refresh(_ru);
+        if (NavBench.IsChecked == true) PageBench.Refresh(_ru);
         static Visibility Show(RadioButton b) => b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -124,6 +129,8 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(CloseButton, T("Закрыть", "Close"));
         NavGraphics.Content = T("Графика", "Graphics");
         NavBinds.Content = T("Бинды", "Binds");
+        NavComfort.Content = T("Удобство", "Comfort");
+        NavBench.Content = T("Замер FPS", "Measure");
         NavPc.Content = T("Компьютер", "Computer");
         NavBackups.Content = T("Копии", "Backups");
         NavAbout.Content = T("О программе", "About");
@@ -158,10 +165,10 @@ public partial class MainWindow : Window
                            "If you already have something set further than RustTune suggests, it stays as it is. “Undo everything” puts back only what RustTune changed.");
         MethodTitle.Text = T("Откуда цифры", "Where the numbers come from");
         MethodText.Text = T($"Прирост готовых наборов измерен встроенным бенчмарком Rust (команда client.benchmark) и сравнён с пресетом игры «Высокий». «В мире» — среднее по 45 точкам в пяти биомах, по одному прогону на набор. Эталон снят в другом запуске игры, поэтому считайте цифры приблизительными. «В рейде» — бой у базы на сто человек, там одинаковые прогоны расходятся до 12 %.\n\n" +
-                            $"Компьютер: {_world.Pc}, {_world.Resolution}. Сборка игры {_world.GameBuild}, {_world.Date}. У вас будет по-другому: проверьте командой client.benchmark до и после.\n\n" +
+                            $"Компьютер: {_world.Pc}, {_world.Resolution}. Сборка игры {_world.GameBuild}, {_world.Date}. У вас будет по-другому: проверьте на вкладке «Замер FPS».\n\n" +
                             "Видео сняты в сцене рейда с одной и той же камеры и ускорены вдвое. С них убран служебный текст бенчмарка. Бой каждый раз идёт немного иначе, поэтому взрывы слева и справа не совпадают.",
                             $"The presets were measured with Rust's built-in benchmark (client.benchmark) against the game's own High preset. “In the world” is the average of 45 spots in five biomes, one run per preset. The reference was recorded in a different game session, so treat the numbers as approximate. “Raid” is a hundred-player fight at a base, where identical runs differ by up to 12 %.\n\n" +
-                            $"Computer: {_world.Pc}, {_world.Resolution}. Game build {_world.GameBuild}, {_world.Date}. Yours will differ: check with client.benchmark before and after.\n\n" +
+                            $"Computer: {_world.Pc}, {_world.Resolution}. Game build {_world.GameBuild}, {_world.Date}. Yours will differ: check on the Measure tab.\n\n" +
                             "The videos show the raid scene from one fixed camera at double speed. The benchmark's text was removed from them. The fight plays out a little differently each time, so explosions on the two sides do not match.");
         ContactTitle.Text = T("Связь", "Contact");
         ContactText.Text = T($"Нашли ошибку или настройку, которая перестала работать после обновления Rust? Напишите на {FeedbackEmail}. Если программа сообщала об ошибке, приложите файл {AppPaths.ErrorLog}.",
@@ -173,6 +180,7 @@ public partial class MainWindow : Window
 
         Status.Text = T(_status.Ru, _status.En);
         PageBinds.Refresh(_ru);
+        PageBench.Refresh(_ru);
         UpdateGameState();
         Rebuild();
         RefreshHigh();
@@ -187,7 +195,7 @@ public partial class MainWindow : Window
     {
         int queued = Queued;
         GameState.Text = _rustRunning
-            ? queued > 0 ? T("Rust запущен, изменения применятся после выхода", "Rust is running, changes apply after you quit") : T("Rust запущен", "Rust is running")
+            ? queued > 0 ? T("Rust запущен, изменения ждут выхода", "Rust is running, changes are waiting") : T("Rust запущен", "Rust is running")
             : "";
     }
 
@@ -200,6 +208,7 @@ public partial class MainWindow : Window
         _binder = null;
         _cfg = null;
         PageBinds.Connect(null, null, () => null, Say, Fail, () => { });
+        PageBench.Connect(rust?.GameDir, FreshCfg, () => _tuner, Say);
         _rustDirWithoutCfg = rust is null ? SteamLocator.FindRustGameDir() : null;
         if (rust is null) return;
         LoadCfg();
@@ -211,6 +220,13 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { App.Log(ex); }
         PageBinds.Connect(_binder, rust.GameDir, () => _cfg, Say, Fail, () => { UpdateGameState(); OnTick(); });
+    }
+
+    /// <summary>The settings as they are on disk now: the game may have saved its own changes since we last looked.</summary>
+    private CfgFile? FreshCfg()
+    {
+        try { return _rust is null ? null : CfgFile.Load(_rust.ClientCfg); }
+        catch (Exception ex) { App.Log(ex); return _cfg; }
     }
 
     private void LoadCfg()
@@ -228,6 +244,7 @@ public partial class MainWindow : Window
     {
         _rustRunning = ProcessGuard.IsRustRunning();
         UpdateGameState();
+        PageBench.Poll(_rustRunning); // before the queue: the result belongs to the settings the game ran with
         if (Queued > 0 && _waitCts is null)
         {
             if (_rustRunning) WaitForExit();
@@ -268,7 +285,8 @@ public partial class MainWindow : Window
         List.SelectedItem = rows.FirstOrDefault(r => r.Id == _selected) ?? rows[0];
         if (offset > 0) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Scroller()?.ScrollToVerticalOffset(offset));
 
-        int ours = ok ? _tuner!.UndoAllChanges(_cfg!).Count : 0, queued = _tuner?.Journal.Pending.Count ?? 0;
+        PageComfort.Refresh(_ru, _cfg, _tuner);
+        int ours = ok ? _tuner!.UndoAllChanges(_cfg!).Count : 0, queued = _tuner?.Journal.Pending.Keys.Count(k => !ComfortCatalog.Owns(k)) ?? 0;
         Counter.Text = _cfg is null
             ? _rustDirWithoutCfg is not null ? T("Запустите Rust один раз: он ещё не создал файл настроек", "Start Rust once: it has not created its settings file yet") : T("Rust не найден", "Rust was not found")
             : T($"Включено {rows.Count(r => r.IsTweak && r.IsOn)} из {rows.Count(r => r.IsTweak && r.Available)}", $"{rows.Count(r => r.IsTweak && r.IsOn)} of {rows.Count(r => r.IsTweak && r.Available)} on");
@@ -399,28 +417,40 @@ public partial class MainWindow : Window
             $"Набор «{name}» включён.", $"“{name}” is on.");
     }
 
-    private void Undo_Click(object sender, RoutedEventArgs e)
+    private void OnComfortToggled(Tweak t, bool on)
     {
         if (_tuner is null) return;
         LoadCfg();
         if (_cfg is null) return;
-        Commit(_tuner.UndoAllChanges(_cfg), "undo-all", replaceQueue: true, "Всё возвращено как было до RustTune.", "Everything is back to how it was before RustTune.");
+        Commit(_tuner.SwitchChanges(_cfg, t, on), "comfort", replaceQueue: false,
+            on ? $"Включено: {t.Title.Ru}." : $"Выключено: {t.Title.Ru}.", on ? $"On: {t.Title.En}." : $"Off: {t.Title.En}.");
     }
 
-    private void Commit(Dictionary<string, string> changes, string label, bool replaceQueue, string doneRu, string doneEn)
+    private void Undo_Click(object sender, RoutedEventArgs e) => Undo(comfort: false);
+
+    private void Undo(bool comfort)
+    {
+        if (_tuner is null) return;
+        LoadCfg();
+        if (_cfg is null) return;
+        Commit(_tuner.UndoAllChanges(_cfg, comfort), "undo-all", replaceQueue: true, comfort ? "Настройки удобства возвращены как были." : "Графика возвращена как была до RustTune.",
+            comfort ? "Comfort settings are back to how they were." : "Graphics are back to how they were before RustTune.", comfort);
+    }
+
+    private void Commit(Dictionary<string, string> changes, string label, bool replaceQueue, string doneRu, string doneEn, bool comfort = false)
     {
         try
         {
             if (ProcessGuard.IsRustRunning())
             {
                 _rustRunning = true;
-                int n = _tuner!.Queue(_cfg!, changes, replaceQueue);
+                int n = _tuner!.Queue(_cfg!, changes, replaceQueue, comfort);
                 if (n > 0) { Say("Rust запущен. Изменения применятся сами, когда вы выйдете из игры.", "Rust is running. The changes will apply by themselves when you quit the game."); WaitForExit(); }
                 else Say("Отложенных изменений нет.", "No queued changes.");
             }
             else
             {
-                if (replaceQueue && _tuner!.Journal.Pending.Count > 0) _tuner.Queue(_cfg!, new Dictionary<string, string>(), replace: true);
+                if (replaceQueue && _tuner!.Journal.Pending.Count > 0) _tuner.Queue(_cfg!, new Dictionary<string, string>(), replace: true, comfort);
                 var r = _tuner!.Apply(changes, label, DateTime.UtcNow - _lastBackupUtc > TimeSpan.FromMinutes(10));
                 if (r.BackupPath is not null) _lastBackupUtc = DateTime.UtcNow;
                 if (r.Changed > 0) Say(doneRu, doneEn);
@@ -621,7 +651,7 @@ public partial class MainWindow : Window
             bool binds = row.Entry.OriginalName.Equals("keys.cfg", StringComparison.OrdinalIgnoreCase);
             _backups.Restore(row.Entry, binds ? Path.Combine(_rust.GameDir, "cfg", "keys.cfg") : _rust.ClientCfg);
             if (binds) { if (_binder is not null) { _binder.Journal.Pending.Clear(); _binder.Journal.Save(); } }
-            else if (_tuner is not null) { LoadCfg(); if (_cfg is not null) _tuner.Queue(_cfg, new Dictionary<string, string>(), replace: true); }
+            else _tuner?.ClearQueue();
             Say("Копия восстановлена.", "The copy is restored.");
         }
         catch (Exception ex) { Fail(ex); }

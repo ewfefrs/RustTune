@@ -209,12 +209,12 @@ public sealed class Tuner
     private string OffValue(Setting s, string cur) =>
         Journal.IsOurs(s.Key, cur) && Journal.BeforeOf(s.Key) is { } b && !s.IsOn(b) ? b : s.Stock;
 
-    /// <summary>Puts back every value RustTune changed that the player has not changed since.</summary>
-    public Dictionary<string, string> UndoAllChanges(CfgFile cfg)
+    /// <summary>Puts back every value RustTune changed that the player has not changed since: graphics, or the comfort page.</summary>
+    public Dictionary<string, string> UndoAllChanges(CfgFile cfg, bool comfort = false)
     {
         var changes = NewChanges();
         foreach (var (key, e) in Journal.Entries)
-            if (cfg.TryGet(key, out var cur) && Journal.IsOurs(key, cur))
+            if (ComfortCatalog.Owns(key) == comfort && cfg.TryGet(key, out var cur) && Journal.IsOurs(key, cur))
                 changes[key] = e.Before;
         return changes;
     }
@@ -228,9 +228,11 @@ public sealed class Tuner
     }
 
     /// <summary>Queues changes while the game runs (persisted, so they survive a RustTune restart).</summary>
-    public int Queue(CfgFile current, IReadOnlyDictionary<string, string> changes, bool replace = false)
+    /// <param name="replace">Forget what was queued before, but only for the same page (graphics or comfort).</param>
+    public int Queue(CfgFile current, IReadOnlyDictionary<string, string> changes, bool replace = false, bool comfort = false)
     {
-        if (replace) Journal.Pending.Clear();
+        if (replace)
+            foreach (var k in Journal.Pending.Keys.Where(k => ComfortCatalog.Owns(k) == comfort).ToList()) Journal.Pending.Remove(k);
         foreach (var (k, v) in changes)
         {
             if (current.TryGet(k, out var cur) && Values.Same(cur, v)) Journal.Pending.Remove(k); // back to what the file has = cancel
@@ -238,6 +240,12 @@ public sealed class Tuner
         }
         Journal.Save();
         return Journal.Pending.Count;
+    }
+
+    public void ClearQueue()
+    {
+        Journal.Pending.Clear();
+        Journal.Save();
     }
 
     public EditResult ApplyPending()

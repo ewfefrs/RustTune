@@ -13,7 +13,7 @@ public enum Preset
     Maximum,
 }
 
-public enum Category { World, Light, Screen, Fights }
+public enum Category { World, Light, Screen, Fights, Picture, Messages, Menus }
 
 public sealed record Loc(string Ru, string En)
 {
@@ -25,8 +25,11 @@ public sealed record Loc(string Ru, string En)
 /// <param name="Stock">Value of the game's own "High" preset (or the game default). Used for switching off when the player's own value is unknown.</param>
 public sealed record Setting(string Key, string On, string Stock)
 {
+    /// <summary>The numbers are modes or limits, so "more" or "less" says nothing: only the exact value counts as on.</summary>
+    public bool Literal { get; init; }
+
     public Direction Direction =>
-        !Values.Number(On, out var on) || !Values.Number(Stock, out var stock) || on == stock ? Direction.Exact
+        Literal || !Values.Number(On, out var on) || !Values.Number(Stock, out var stock) || on == stock ? Direction.Exact
         : on < stock ? Direction.LowerIsFaster : Direction.HigherIsFaster;
 
     /// <summary>True when value a gives at least as much FPS as value b.</summary>

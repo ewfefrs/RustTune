@@ -23,7 +23,6 @@
         <Border Background="{StaticResource Slab}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBlock x:Name="GameState" VerticalAlignment="Center" Margin="0,0,18,0" Foreground="{StaticResource Ash}" FontSize="13"/>
                     <Button x:Name="LangButton" Style="{StaticResource Caption}" FontFamily="{StaticResource Head}" FontSize="14" Click="Lang_Click"/>
                     <Button x:Name="MinButton" Style="{StaticResource Caption}" Content="&#xE921;" Click="Min_Click"/>
                     <Button x:Name="MaxButton" Style="{StaticResource Caption}" Content="&#xE922;" Click="Max_Click"/>
@@ -34,6 +33,8 @@
                     <TextBlock Text="RustTune" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="18" VerticalAlignment="Center" Margin="0,0,20,1"/>
                     <RadioButton x:Name="NavGraphics" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavBinds" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavComfort" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavBench" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavPc" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavBackups" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAbout" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
@@ -133,6 +134,8 @@
         </Grid>
 
         <app:BindsPage x:Name="PageBinds" Grid.Row="1" Visibility="Collapsed"/>
+        <app:ComfortPage x:Name="PageComfort" Grid.Row="1" Visibility="Collapsed"/>
+        <app:BenchPage x:Name="PageBench" Grid.Row="1" Visibility="Collapsed"/>
 
         <!-- ===================== PC ===================== -->
         <ScrollViewer x:Name="PagePc" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -247,6 +250,7 @@
         <Border Grid.Row="2" Background="{StaticResource Slab}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
             <DockPanel Margin="18,0,14,0">
                 <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{StaticResource TextLink}" FontSize="13" Click="Browse_Click" VerticalAlignment="Center"/>
+                <TextBlock x:Name="GameState" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Ash}" FontSize="13" Margin="0,0,8,0"/>
                 <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </Border>

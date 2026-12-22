@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private string? _rustDirWithoutCfg;
     private CfgFile? _cfg;
     private Tuner? _tuner;
+    private Binder? _binder;
     private CancellationTokenSource? _waitCts;
     private DateTime _lastBackupUtc = DateTime.MinValue, _nextPendingTryUtc = DateTime.MinValue;
     private bool _rustRunning, _ready;
@@ -101,11 +102,13 @@ public partial class MainWindow : Window
     {
         if (!_ready) return;
         PageGraphics.Visibility = Show(NavGraphics);
+        PageBinds.Visibility = Show(NavBinds);
         PagePc.Visibility = Show(NavPc);
         PageBackups.Visibility = Show(NavBackups);
         PageAbout.Visibility = Show(NavAbout);
         if (NavPc.IsChecked == true) { RefreshApps(); RefreshHigh(); _ = RefreshChecksAsync(); }
         if (NavBackups.IsChecked == true) RefreshBackups();
+        if (NavBinds.IsChecked == true) PageBinds.Refresh(_ru);
         static Visibility Show(RadioButton b) => b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -120,6 +123,7 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(MaxButton, T("Развернуть", "Maximize"));
         AutomationProperties.SetName(CloseButton, T("Закрыть", "Close"));
         NavGraphics.Content = T("Графика", "Graphics");
+        NavBinds.Content = T("Бинды", "Binds");
         NavPc.Content = T("Компьютер", "Computer");
         NavBackups.Content = T("Копии", "Backups");
         NavAbout.Content = T("О программе", "About");
@@ -141,16 +145,16 @@ public partial class MainWindow : Window
         AppsRefresh.Content = T("Обновить список", "Refresh list");
 
         BackupsTitle.Text = T("Копии настроек", "Settings backups");
-        BackupsText.Text = T("Перед каждым изменением RustTune сохраняет client.cfg. Хранятся последние 40 копий и самый первый файл. Восстановление заменяет файл целиком, вместе с тем, что вы меняли в самой игре.",
-                             "RustTune saves client.cfg before every change. The last 40 copies and the very first file are kept. Restoring replaces the whole file, including anything you changed in the game itself.");
+        BackupsText.Text = T("Перед изменениями RustTune сохраняет client.cfg (графика) и keys.cfg (бинды). Хранятся последние 40 копий каждого и самый первый файл. Восстановление заменяет файл целиком, вместе с тем, что вы меняли в самой игре.",
+                             "RustTune saves client.cfg (graphics) and keys.cfg (binds) before changes. The last 40 copies and the very first file are kept. Restoring replaces the whole file, including anything you changed in the game itself.");
         BackupsEmpty.Text = T("Копий пока нет: RustTune ещё ничего не менял.", "No backups yet: RustTune has not changed anything.");
         RestoreButton.Content = T("Восстановить", "Restore");
         FolderButton.Content = T("Открыть папку", "Open folder");
 
         AboutTitle.Text = T("О программе", "About");
-        AboutText.Text = T("RustTune меняет значения в файле настроек Rust. Это те же настройки, что доступны в консоли игры по F1. Память игры, её файлы и античит программа не трогает, в интернет не выходит, права администратора не просит.\n\n" +
+        AboutText.Text = T("RustTune меняет значения в файлах настроек и биндов Rust. Это те же настройки, что доступны в консоли игры по F1. Память игры, её файлы и античит программа не трогает, в интернет не выходит, права администратора не просит.\n\n" +
                            "Если у вас что-то уже настроено сильнее, чем предлагает RustTune, он это не меняет. «Вернуть как было» возвращает только то, что поменял RustTune.",
-                           "RustTune changes values in Rust's settings file. These are the same settings you can reach in the game console with F1. It does not touch the game's memory, files or anti-cheat, does not go online and does not ask for administrator rights.\n\n" +
+                           "RustTune changes values in Rust's settings and bind files. These are the same settings you can reach in the game console with F1. It does not touch the game's memory, files or anti-cheat, does not go online and does not ask for administrator rights.\n\n" +
                            "If you already have something set further than RustTune suggests, it stays as it is. “Undo everything” puts back only what RustTune changed.");
         MethodTitle.Text = T("Откуда цифры", "Where the numbers come from");
         MethodText.Text = T($"Прирост готовых наборов измерен встроенным бенчмарком Rust (команда client.benchmark) и сравнён с пресетом игры «Высокий». «В мире» — среднее по 45 точкам в пяти биомах, по одному прогону на набор. Эталон снят в другом запуске игры, поэтому считайте цифры приблизительными. «В рейде» — бой у базы на сто человек, там одинаковые прогоны расходятся до 12 %.\n\n" +
@@ -168,6 +172,7 @@ public partial class MainWindow : Window
         VersionText.Text = T($"RustTune {Version}, лицензия MIT. Не связано с Facepunch Studios и Valve.", $"RustTune {Version}, MIT license. Not affiliated with Facepunch Studios or Valve.");
 
         Status.Text = T(_status.Ru, _status.En);
+        PageBinds.Refresh(_ru);
         UpdateGameState();
         Rebuild();
         RefreshHigh();
@@ -180,7 +185,7 @@ public partial class MainWindow : Window
 
     private void UpdateGameState()
     {
-        int queued = _tuner?.Journal.Pending.Count ?? 0;
+        int queued = Queued;
         GameState.Text = _rustRunning
             ? queued > 0 ? T("Rust запущен, изменения применятся после выхода", "Rust is running, changes apply after you quit") : T("Rust запущен", "Rust is running")
             : "";
@@ -192,12 +197,20 @@ public partial class MainWindow : Window
     {
         _rust = rust;
         _tuner = null;
+        _binder = null;
         _cfg = null;
+        PageBinds.Connect(null, null, () => null, Say, Fail, () => { });
         _rustDirWithoutCfg = rust is null ? SteamLocator.FindRustGameDir() : null;
         if (rust is null) return;
         LoadCfg();
-        try { _tuner = new Tuner(rust.ClientCfg, _backups, ChangeJournal.Load(rust.ClientCfg)); }
+        try
+        {
+            _tuner = new Tuner(rust.ClientCfg, _backups, ChangeJournal.Load(rust.ClientCfg));
+            string keys = Path.Combine(rust.GameDir, "cfg", "keys.cfg");
+            if (File.Exists(keys)) _binder = new Binder(keys, _backups, ChangeJournal.Load(keys));
+        }
         catch (Exception ex) { App.Log(ex); }
+        PageBinds.Connect(_binder, rust.GameDir, () => _cfg, Say, Fail, () => { UpdateGameState(); OnTick(); });
     }
 
     private void LoadCfg()
@@ -208,11 +221,14 @@ public partial class MainWindow : Window
         catch (Exception ex) { Fail(ex); }
     }
 
+    /// <summary>Changes waiting for Rust to close, graphics and binds together.</summary>
+    private int Queued => (_tuner?.Journal.Pending.Count ?? 0) + (_binder?.Journal.Pending.Count ?? 0);
+
     private void OnTick()
     {
         _rustRunning = ProcessGuard.IsRustRunning();
         UpdateGameState();
-        if (_tuner is { } t && t.Journal.Pending.Count > 0 && _waitCts is null)
+        if (Queued > 0 && _waitCts is null)
         {
             if (_rustRunning) WaitForExit();
             else if (DateTime.UtcNow >= _nextPendingTryUtc) ApplyPending();
@@ -435,15 +451,17 @@ public partial class MainWindow : Window
 
     private void ApplyPending()
     {
-        if (_tuner is null || _tuner.Journal.Pending.Count == 0) return;
+        if (_tuner is null || Queued == 0) return;
         _nextPendingTryUtc = DateTime.UtcNow.AddSeconds(30);
         try
         {
-            _tuner.ApplyPending();
+            if (_tuner.Journal.Pending.Count > 0) _tuner.ApplyPending();
+            if (_binder?.Journal.Pending.Count > 0) _binder.ApplyPending();
             _lastBackupUtc = DateTime.UtcNow;
             Say("Rust закрыт, отложенные изменения применены.", "Rust is closed, the queued changes have been applied.");
         }
         catch (Exception ex) { Fail(ex); }
+        PageBinds.Refresh(_ru);
         LoadCfg();
         UpdateGameState();
         RebuildSoon();
@@ -580,7 +598,7 @@ public partial class MainWindow : Window
         if (!_ready) return;
         try
         {
-            var rows = _backups.List("client.cfg").Select(b => new BackupRow(b, _ru)).ToList();
+            var rows = _backups.List("client.cfg").Concat(_backups.List("keys.cfg")).OrderByDescending(b => b.Label == "original" ? DateTime.MinValue : b.Created).Select(b => new BackupRow(b, _ru)).ToList();
             BackupList.ItemsSource = rows;
             BackupsEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             RestoreButton.IsEnabled = false;
@@ -596,12 +614,14 @@ public partial class MainWindow : Window
         if (BackupList.SelectedItem is not BackupRow row || _rust is null) return;
         if (ProcessGuard.IsRustRunning()) { Say("Сначала выйдите из Rust: при закрытии он перезапишет файл.", "Quit Rust first: it overwrites the file when it closes."); return; }
         if (!Ask.Confirm(this, T("Восстановить копию?", "Restore this copy?"),
-                T($"Настройки Rust станут такими, как {row.When}. Нынешний файл тоже сохранится в копиях.", $"Rust's settings go back to {row.When}. The current file is saved as a copy too."),
+                T($"Вернётся файл от {row.When}. Нынешний тоже сохранится в копиях.", $"The file from {row.When} comes back. The current one is saved as a copy too."),
                 T("Восстановить", "Restore"), T("Отмена", "Cancel"))) return;
         try
         {
-            _backups.Restore(row.Entry, _rust.ClientCfg);
-            if (_tuner is not null) { LoadCfg(); if (_cfg is not null) _tuner.Queue(_cfg, new Dictionary<string, string>(), replace: true); }
+            bool binds = row.Entry.OriginalName.Equals("keys.cfg", StringComparison.OrdinalIgnoreCase);
+            _backups.Restore(row.Entry, binds ? Path.Combine(_rust.GameDir, "cfg", "keys.cfg") : _rust.ClientCfg);
+            if (binds) { if (_binder is not null) { _binder.Journal.Pending.Clear(); _binder.Journal.Save(); } }
+            else if (_tuner is not null) { LoadCfg(); if (_cfg is not null) _tuner.Queue(_cfg, new Dictionary<string, string>(), replace: true); }
             Say("Копия восстановлена.", "The copy is restored.");
         }
         catch (Exception ex) { Fail(ex); }
@@ -651,7 +671,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (_rustRunning && _tuner?.Journal.Pending.Count > 0 &&
+        if (_rustRunning && Queued > 0 &&
             !Ask.Confirm(this, T("Закрыть RustTune?", "Close RustTune?"),
                 T("Изменения ждут, пока вы выйдете из Rust. Если закрыть RustTune сейчас, они применятся при следующем его запуске.",
                   "Your changes are waiting for you to quit Rust. If you close RustTune now, they apply the next time you open it."),

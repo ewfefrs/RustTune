@@ -33,6 +33,7 @@
                     <Image Source="Assets/RustTune.ico" Width="20" Height="20" Margin="18,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock Text="RustTune" FontFamily="{StaticResource Head}" FontWeight="Bold" FontSize="18" VerticalAlignment="Center" Margin="0,0,20,1"/>
                     <RadioButton x:Name="NavGraphics" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavBinds" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavPc" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavBackups" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavAbout" Style="{StaticResource Nav}" GroupName="nav" Checked="Nav_Checked"/>
@@ -130,6 +131,8 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+
+        <app:BindsPage x:Name="PageBinds" Grid.Row="1" Visibility="Collapsed"/>
 
         <!-- ===================== PC ===================== -->
         <ScrollViewer x:Name="PagePc" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">

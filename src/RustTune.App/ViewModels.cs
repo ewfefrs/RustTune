@@ -110,7 +110,9 @@ public sealed class BackupRow(BackupEntry entry, bool ru)
     public string When => Entry.Created.ToString("d MMMM yyyy, HH:mm", CultureInfo.GetCultureInfo(ru ? "ru-RU" : "en-GB"));
     public string What => Entry.Label switch
     {
-        "original" => ru ? "Самый первый файл, до RustTune" : "The very first file, before RustTune",
+        "original" when Entry.OriginalName == "keys.cfg" => ru ? "Самые первые бинды, до RustTune" : "The very first binds, before RustTune",
+        "original" => ru ? "Самые первые настройки, до RustTune" : "The very first settings, before RustTune",
+        "binds" => ru ? "Перед изменением биндов" : "Before changing binds",
         "switch" => ru ? "Перед переключением настройки" : "Before flipping a switch",
         "queued" => ru ? "Перед отложенными изменениями" : "Before queued changes",
         "undo-all" => ru ? "Перед возвратом настроек" : "Before undoing changes",

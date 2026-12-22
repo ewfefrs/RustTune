@@ -12,9 +12,10 @@
 
 - 18 настроек с переключателями. У каждой написано, что это и что вы заметите.
 - Два готовых набора. Для них измерен прирост и снято сравнение «было / стало».
+- Бинды: 16 готовых (автобег, приближение, журнал боя и другие), быстрый крафт с выбором предмета по иконке и свой бинд из нескольких действий. Видно, какая клавиша занята и чем.
 - «Вернуть как было» возвращает то, что поменял RustTune. Ваши собственные настройки остаются.
 - Если Rust запущен, изменения применятся, когда вы из него выйдете: игра перезаписывает свой файл при закрытии.
-- Перед изменениями сохраняется копия `client.cfg`.
+- Перед изменениями сохраняются копии `client.cfg` и `keys.cfg`.
 
 ### Замеры
 
@@ -31,7 +32,7 @@ Ryzen 5 5600G, RTX 3060, 1920×1080, сборка игры 133287. Встрое�
 
 ### Вопросы
 
-**Забанят ли за это?** RustTune меняет только `client.cfg` и, если вы попросите, параметр запуска `-high` в Steam. Память и файлы игры он не трогает. Это не чит, но обещать что-либо за Facepunch мы не можем.
+**Забанят ли за это?** RustTune меняет только `client.cfg`, `keys.cfg` и, если вы попросите, параметр запуска `-high` в Steam. Память и файлы игры он не трогает. Это не чит, но обещать что-либо за Facepunch мы не можем.
 
 **Windows предупреждает о неизвестном издателе.** Файл не подписан сертификатом. Код открыт, программу можно собрать самому.
 
@@ -47,9 +48,10 @@ A free program that tunes Rust's graphics for FPS and shows, in footage from the
 
 - 18 settings with switches, each with a note on what it is and what you will notice.
 - Two presets with a measured gain and a before/after comparison.
+- Binds: 16 ready-made ones (auto-run, zoom, combat log and more), quick craft picked by item icon, and your own bind built from several actions. It shows which keys are taken and by what.
 - "Undo everything" puts back what RustTune changed. Your own settings stay.
 - If Rust is running, changes apply when you quit it, because the game rewrites its file on exit.
-- A copy of `client.cfg` is saved before changes.
+- Copies of `client.cfg` and `keys.cfg` are saved before changes.
 
 Measured with Rust's own benchmark on a Ryzen 5 5600G and RTX 3060 at 1920×1080: 83 FPS on High, 117 with Recommended, 122 with Maximum FPS. One run per preset, reference from a different game session, so the numbers are approximate. In a hundred-player raid the processor is the limit and FPS stayed within the measuring error.
 

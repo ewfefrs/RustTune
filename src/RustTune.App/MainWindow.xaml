@@ -206,26 +206,67 @@
 
         <!-- ===================== Backups ===================== -->
         <Grid x:Name="PageBackups" Grid.Row="1" Margin="26,22,26,22">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <StackPanel MaxWidth="760" HorizontalAlignment="Left">
-                <TextBlock x:Name="BackupsTitle" Style="{StaticResource H1}"/>
-                <TextBlock x:Name="BackupsText" Style="{StaticResource Quiet}" Margin="0,4,0,14"/>
-            </StackPanel>
-            <TextBlock x:Name="BackupsEmpty" Grid.Row="1" Style="{StaticResource P}"/>
-            <ListBox x:Name="BackupList" Grid.Row="1" Style="{StaticResource Rows}" ItemContainerStyle="{StaticResource Row}" MaxWidth="760" HorizontalAlignment="Left" Width="760" SelectionChanged="Backup_SelectionChanged">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <DockPanel Height="38">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding When}" Foreground="{StaticResource Ash}" FontFamily="{StaticResource Head}" FontStretch="SemiCondensed" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding What}" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            <StackPanel x:Name="BackupActions" Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,0">
-                <Button x:Name="RestoreButton" Style="{StaticResource Solid}" Click="Restore_Click" IsEnabled="False" Margin="0,0,18,0"/>
-                <Button x:Name="FolderButton" Style="{StaticResource TextLink}" Click="Folder_Click" VerticalAlignment="Center"/>
-            </StackPanel>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="620"/>
+                <ColumnDefinition Width="44"/>
+                <ColumnDefinition Width="*" MaxWidth="620"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Everything as it was before RustTune -->
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="OriginalTitle" Style="{StaticResource H1}"/>
+                    <TextBlock x:Name="OriginalText" Style="{StaticResource Quiet}" Margin="0,4,0,14"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <ItemsControl x:Name="OriginalList" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,10,0,11">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding SameText}" Visibility="{Binding Same, Converter={StaticResource Vis}}" Foreground="{StaticResource Ash}" FontSize="13" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource TextLink}" Content="{Binding ChangedText}" Visibility="{Binding Changed, Converter={StaticResource Vis}}" FontSize="13" VerticalAlignment="Center" Click="OriginalDetails_Click"/>
+                                            <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" IsEnabled="{Binding Changed}" Content="{Binding Title}" Click="Original_Checked"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Saved}" Foreground="{StaticResource Ash}" FontSize="12" Margin="26,2,0,0"/>
+                                        <TextBlock Text="{Binding Details}" Visibility="{Binding IsOpen, Converter={StaticResource Vis}}" FontFamily="{StaticResource Mono}" FontSize="12" LineHeight="18" Foreground="{StaticResource Ash}" TextWrapping="Wrap" Margin="26,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2" Margin="0,16,0,0">
+                    <TextBlock x:Name="OriginalNote" Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <Button x:Name="OriginalButton" Style="{StaticResource Solid}" HorizontalAlignment="Left" Click="Original_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- A copy before every change -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="BackupsTitle" Style="{StaticResource H1}"/>
+                    <TextBlock x:Name="BackupsText" Style="{StaticResource Quiet}" Margin="0,4,0,14"/>
+                </StackPanel>
+                <TextBlock x:Name="BackupsEmpty" Grid.Row="1" Style="{StaticResource P}"/>
+                <ListBox x:Name="BackupList" Grid.Row="1" Style="{StaticResource Rows}" ItemContainerStyle="{StaticResource Row}" SelectionChanged="Backup_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,6,0,7">
+                                <TextBlock Text="{Binding What}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding When}" Foreground="{StaticResource Ash}" FontSize="12"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel x:Name="BackupActions" Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,0">
+                    <Button x:Name="RestoreButton" Style="{StaticResource Solid}" Click="Restore_Click" IsEnabled="False" Margin="0,0,18,0"/>
+                    <Button x:Name="FolderButton" Style="{StaticResource TextLink}" Click="Folder_Click" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
         </Grid>
 
         <!-- ===================== About ===================== -->

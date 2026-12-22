@@ -52,6 +52,8 @@ public sealed class CfgFile
 
     public int Count => _index.Count;
 
+    public IEnumerable<(string Key, string Value)> All => _index.Select(p => (p.Key, LineRx.Match(_lines[p.Value]).Groups["val"].Value));
+
     public bool Contains(string key) => _index.ContainsKey(key);
 
     public bool TryGet(string key, out string value)

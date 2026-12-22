@@ -108,7 +108,8 @@ public sealed class BackupRow(BackupEntry entry, bool ru)
 {
     public BackupEntry Entry { get; } = entry;
     public string When => Entry.Created.ToString("d MMMM yyyy, HH:mm", CultureInfo.GetCultureInfo(ru ? "ru-RU" : "en-GB"));
-    public string What => Entry.Label switch
+    public string What => Entry.OriginalName == "favorites.cfg" ? Text + (ru ? " (избранные серверы)" : " (favourite servers)") : Text;
+    private string Text => Entry.Label switch
     {
         "original" when Entry.OriginalName == "keys.cfg" => ru ? "Самые первые бинды, до RustTune" : "The very first binds, before RustTune",
         "original" => ru ? "Самые первые настройки, до RustTune" : "The very first settings, before RustTune",
@@ -116,9 +117,36 @@ public sealed class BackupRow(BackupEntry entry, bool ru)
         "switch" or "comfort" => ru ? "Перед переключением настройки" : "Before flipping a switch",
         "queued" => ru ? "Перед отложенными изменениями" : "Before queued changes",
         "undo-all" => ru ? "Перед возвратом настроек" : "Before undoing changes",
+        "before-original" => ru ? "Перед возвратом изначальных настроек" : "Before going back to the original settings",
         "before-restore" => ru ? "Перед восстановлением копии" : "Before restoring a copy",
         var l when l.StartsWith("preset-max") || l == "preset-aggressive" => ru ? "Перед набором «Максимум FPS»" : "Before “Maximum FPS”",
         var l when l.StartsWith("preset") => ru ? "Перед набором «Рекомендуемый»" : "Before “Recommended”",
         var l => l,
     };
+}
+
+/// <summary>One line of the "original settings" list.</summary>
+public sealed class OriginalRow(OriginalPart part, bool ru) : Notifier
+{
+    private bool _open;
+    public OriginalPart Part { get; } = part;
+    /// <summary>Favourite servers are only offered: the player has probably added new ones since.</summary>
+    public bool IsChecked { get; set; } = part.Changed && part.Kind is not (OriginalKind.Favorites or OriginalKind.OtherFile);
+    public string Title => Part.Kind switch
+    {
+        OriginalKind.Graphics => ru ? "Настройки игры" : "Game settings",
+        OriginalKind.Binds => ru ? "Бинды" : "Binds",
+        OriginalKind.Favorites => ru ? "Избранные серверы" : "Favourite servers",
+        OriginalKind.LaunchOptions => ru ? "Параметры запуска в Steam" : "Steam launch options",
+        OriginalKind.PowerPlan => ru ? "План питания Windows" : "Windows power plan",
+        OriginalKind.Gpu => ru ? "Выбор видеокарты в Windows" : "Graphics card choice in Windows",
+        _ => Part.Name,
+    };
+    public bool Changed => Part.Changed;
+    public bool Same => !Part.Changed;
+    public string Saved => (ru ? "от " : "from ") + Part.Saved.ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.GetCultureInfo(ru ? "ru-RU" : "en-GB"));
+    public string SameText => ru ? "как было" : "unchanged";
+    public string ChangedText => _open ? (ru ? "скрыть" : "hide") : ru ? $"отличий: {Part.Differences.Count}" : $"{Part.Differences.Count} different";
+    public string Details => string.Join("\n", Part.Differences);
+    public bool IsOpen { get => _open; set { _open = value; Raise(nameof(IsOpen)); Raise(nameof(ChangedText)); } }
 }

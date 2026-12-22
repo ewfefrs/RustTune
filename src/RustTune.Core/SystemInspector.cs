@@ -169,9 +169,14 @@ public static class SystemInspector
 
     // ------------------------------------------------------------------------ fixes (explicit, user-clicked)
 
-    public static void SetHighPerformancePlan()
+    public static string? ActivePowerPlan() => ActivePowerPlanGuid();
+
+    public static void SetHighPerformancePlan() => SetPowerPlan(HighPerformanceGuid);
+
+    public static void SetPowerPlan(string guid)
     {
-        var (code, _) = RunPowercfg($"/setactive {HighPerformanceGuid}");
+        if (!Guid.TryParse(guid, out var g)) throw new ArgumentException("Not a power plan id.", nameof(guid));
+        var (code, _) = RunPowercfg($"/setactive {g}");
         if (code != 0) throw new InvalidOperationException("powercfg could not switch the plan (exit code " + code + ").");
     }
 
@@ -181,6 +186,16 @@ public static class SystemInspector
     {
         using var k = Registry.CurrentUser.CreateSubKey(GpuPrefKey);
         k.SetValue(rustClientExe, MergeGpuPreference(k.GetValue(rustClientExe) as string), RegistryValueKind.String);
+    }
+
+    public static string? GpuPreferenceOf(string exe) => ReadValue(Registry.CurrentUser, GpuPrefKey, exe) as string;
+
+    /// <summary>Sets the whole value, or removes it when empty.</summary>
+    public static void SetGpuPreferenceOf(string exe, string value)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(GpuPrefKey);
+        if (value.Length == 0) k.DeleteValue(exe, throwOnMissingValue: false);
+        else k.SetValue(exe, value, RegistryValueKind.String);
     }
 
     /// <summary>Sets GpuPreference=2 while keeping any other per-app graphics settings Windows stored in the same value.</summary>

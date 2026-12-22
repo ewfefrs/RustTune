@@ -17,7 +17,8 @@
 - Замер FPS: Rust прогоняет свой бенчмарк, RustTune читает результат и показывает, что настройки дали именно у вас.
 - «Вернуть как было» возвращает то, что поменял RustTune. Ваши собственные настройки остаются.
 - Если Rust запущен, изменения применятся, когда вы из него выйдете: игра перезаписывает свой файл при закрытии.
-- Перед изменениями сохраняются копии `client.cfg` и `keys.cfg`.
+- Изначальные настройки: при первом запуске запоминаются файлы настроек, бинды, избранные серверы, параметры запуска Steam, план питания и выбор видеокарты. Видно, что с тех пор изменилось, и всё это возвращается одной кнопкой.
+- Перед каждым изменением сохраняется копия `client.cfg` или `keys.cfg`.
 
 ### Замеры
 
@@ -55,7 +56,8 @@ A free program that tunes Rust's graphics for FPS and shows, in footage from the
 - Measure: Rust runs its own benchmark, RustTune reads the result and shows what the settings gave on your computer.
 - "Undo everything" puts back what RustTune changed. Your own settings stay.
 - If Rust is running, changes apply when you quit it, because the game rewrites its file on exit.
-- Copies of `client.cfg` and `keys.cfg` are saved before changes.
+- Original settings: the first start saves the settings files, binds, favourite servers, Steam launch options, power plan and graphics card choice. You see what has changed since and put it back with one button.
+- A copy of `client.cfg` or `keys.cfg` is saved before every change.
 
 Measured with Rust's own benchmark on a Ryzen 5 5600G and RTX 3060 at 1920×1080: 83 FPS on High, 117 with Recommended, 122 with Maximum FPS. One run per preset, reference from a different game session, so the numbers are approximate. In a hundred-player raid the processor is the limit and FPS stayed within the measuring error.
 

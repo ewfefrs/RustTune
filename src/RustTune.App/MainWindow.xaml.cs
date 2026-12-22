@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private CfgFile? _cfg;
     private Tuner? _tuner;
     private Binder? _binder;
+    private Originals? _originals;
     private CancellationTokenSource? _waitCts;
     private DateTime _lastBackupUtc = DateTime.MinValue, _nextPendingTryUtc = DateTime.MinValue;
     private bool _rustRunning, _ready;
@@ -111,7 +112,7 @@ public partial class MainWindow : Window
         PageBackups.Visibility = Show(NavBackups);
         PageAbout.Visibility = Show(NavAbout);
         if (NavPc.IsChecked == true) { RefreshApps(); RefreshHigh(); _ = RefreshChecksAsync(); }
-        if (NavBackups.IsChecked == true) RefreshBackups();
+        if (NavBackups.IsChecked == true) { RefreshBackups(); _ = RefreshOriginalsAsync(); }
         if (NavBinds.IsChecked == true) PageBinds.Refresh(_ru);
         if (NavBench.IsChecked == true) PageBench.Refresh(_ru);
         static Visibility Show(RadioButton b) => b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -151,9 +152,11 @@ public partial class MainWindow : Window
         AppsClose.Content = T("Закрыть отмеченные", "Close ticked");
         AppsRefresh.Content = T("Обновить список", "Refresh list");
 
-        BackupsTitle.Text = T("Копии настроек", "Settings backups");
-        BackupsText.Text = T("Перед изменениями RustTune сохраняет client.cfg (графика) и keys.cfg (бинды). Хранятся последние 40 копий каждого и самый первый файл. Восстановление заменяет файл целиком, вместе с тем, что вы меняли в самой игре.",
-                             "RustTune saves client.cfg (graphics) and keys.cfg (binds) before changes. The last 40 copies and the very first file are kept. Restoring replaces the whole file, including anything you changed in the game itself.");
+        OriginalTitle.Text = T("Изначальные настройки", "Original settings");
+        OriginalButton.Content = T("Вернуть отмеченное", "Put back ticked");
+        BackupsTitle.Text = T("Копии по датам", "Copies by date");
+        BackupsText.Text = T("Копия файла настроек или биндов перед каждым изменением, последние 40. Восстановление заменяет файл целиком.",
+                             "A copy of the settings or binds file before every change, the last 40. Restoring replaces the whole file.");
         BackupsEmpty.Text = T("Копий пока нет: RustTune ещё ничего не менял.", "No backups yet: RustTune has not changed anything.");
         RestoreButton.Content = T("Восстановить", "Restore");
         FolderButton.Content = T("Открыть папку", "Open folder");
@@ -186,6 +189,7 @@ public partial class MainWindow : Window
         RefreshHigh();
         RefreshApps();
         RefreshBackups();
+        _ = RefreshOriginalsAsync();
         _ = RefreshChecksAsync();
     }
 
@@ -206,11 +210,15 @@ public partial class MainWindow : Window
         _rust = rust;
         _tuner = null;
         _binder = null;
+        _originals = null;
         _cfg = null;
         PageBinds.Connect(null, null, () => null, Say, Fail, () => { });
         PageBench.Connect(rust?.GameDir, FreshCfg, () => _tuner, Say);
         _rustDirWithoutCfg = rust is null ? SteamLocator.FindRustGameDir() : null;
         if (rust is null) return;
+        // Before anything else: the snapshot must hold the state RustTune has not touched.
+        try { _originals = Originals.LoadOrTake(rust.GameDir, _backups, new OutsideSettings(rust.GameDir, SteamConfig(), _backups)); }
+        catch (Exception ex) { App.Log(ex); }
         LoadCfg();
         try
         {
@@ -628,13 +636,87 @@ public partial class MainWindow : Window
         if (!_ready) return;
         try
         {
-            var rows = _backups.List("client.cfg").Concat(_backups.List("keys.cfg")).OrderByDescending(b => b.Label == "original" ? DateTime.MinValue : b.Created).Select(b => new BackupRow(b, _ru)).ToList();
+            var rows = new[] { "client.cfg", "keys.cfg", "favorites.cfg" }.SelectMany(n => _backups.List(n)).Where(b => _originals is null || b.Label != "original").OrderByDescending(b => b.Created).Select(b => new BackupRow(b, _ru)).ToList();
             BackupList.ItemsSource = rows;
             BackupsEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             RestoreButton.IsEnabled = false;
             BackupActions.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         catch (Exception ex) { App.Log(ex); }
+    }
+
+    // ================================================================== original settings
+
+    private async Task RefreshOriginalsAsync()
+    {
+        if (!_ready || PageBackups.Visibility != Visibility.Visible) return;
+        var o = _originals;
+        try
+        {
+            var rows = o is null ? [] : (await Task.Run(o.Compare)).Select(p => new OriginalRow(p, _ru)).ToList();
+            OriginalList.ItemsSource = rows;
+            OriginalText.Text = o is null
+                ? T("Снимка пока нет: сначала нужно найти Rust.", "No snapshot yet: Rust has to be found first.")
+                : T("Самое раннее, что RustTune знает о каждой настройке, которую умеет менять. Запоминается один раз и больше не перезаписывается.",
+                    "The earliest state RustTune knows of everything it is able to change. Saved once and never overwritten.");
+            Original_Checked(this, new RoutedEventArgs());
+        }
+        catch (Exception ex) { Fail(ex); }
+    }
+
+    private List<OriginalRow> ChosenOriginals() => (OriginalList.ItemsSource as IEnumerable<OriginalRow>)?.Where(r => r.Changed && r.IsChecked).ToList() ?? [];
+
+    private void Original_Checked(object sender, RoutedEventArgs e)
+    {
+        var chosen = ChosenOriginals();
+        bool steam = chosen.Any(r => r.Part.Kind == OriginalKind.LaunchOptions) && ProcessGuard.IsSteamRunning();
+        OriginalNote.Text = _originals is not null && chosen.Count == 0 && (OriginalList.ItemsSource as List<OriginalRow>)?.All(r => r.Same) == true ? T("Сейчас всё как было изначально.", "Everything is as it was originally.")
+            : chosen.Count > 0 && _rustRunning ? T("Сначала выйдите из Rust: при закрытии он перезапишет файлы.", "Quit Rust first: it overwrites the files when it closes.")
+            : steam ? T("Steam открыт и затрёт параметры запуска. Выйдите из него или снимите эту галочку.", "Steam is open and would overwrite the launch options. Exit it or untick that line.") : "";
+        OriginalNote.Visibility = OriginalNote.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+        OriginalNote.Foreground = (Brush)FindResource(chosen.Count == 0 ? "Ash" : "Amber");
+        OriginalButton.IsEnabled = chosen.Count > 0;
+    }
+
+    private void OriginalDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is OriginalRow r) r.IsOpen = !r.IsOpen;
+    }
+
+    private void Original_Click(object sender, RoutedEventArgs e)
+    {
+        var chosen = ChosenOriginals();
+        if (_originals is null || chosen.Count == 0) return;
+        _rustRunning = ProcessGuard.IsRustRunning();
+        Original_Checked(sender, e);
+        if (_rustRunning || (chosen.Any(r => r.Part.Kind == OriginalKind.LaunchOptions) && ProcessGuard.IsSteamRunning())) return; // the note says why
+        if (!Ask.Confirm(this, T("Вернуть изначальные настройки?", "Go back to the original settings?"),
+                string.Join(", ", chosen.Select(c => c.Title)) + ".\n\n" + T("Файлы вернутся целиком, вместе с тем, что вы с тех пор меняли в самой игре. Нынешние сохранятся в копиях справа.",
+                    "Files come back whole, including anything you changed in the game since then. Today's files are kept in the copies on the right."),
+                T("Вернуть", "Put back"), T("Отмена", "Cancel"))) return;
+        RestoreOriginals(chosen.Select(c => c.Part).ToList());
+    }
+
+    internal void RestoreOriginals(IReadOnlyList<OriginalPart> parts)
+    {
+        try
+        {
+            foreach (var p in parts)
+            {
+                _originals!.Restore(p);
+                if (p.Kind == OriginalKind.Graphics) _tuner?.ClearQueue();
+                if (p.Kind == OriginalKind.Binds && _binder is not null) { _binder.Journal.Pending.Clear(); _binder.Journal.Save(); }
+            }
+            Say("Изначальные настройки возвращены.", "The original settings are back.");
+        }
+        catch (Exception ex) { Fail(ex); }
+        LoadCfg();
+        UpdateGameState();
+        Rebuild();
+        PageBinds.Refresh(_ru);
+        RefreshHigh();
+        RefreshBackups();
+        _ = RefreshOriginalsAsync();
     }
 
     private void Backup_SelectionChanged(object sender, SelectionChangedEventArgs e) => RestoreButton.IsEnabled = BackupList.SelectedItem is not null && _rust is not null;
@@ -649,9 +731,10 @@ public partial class MainWindow : Window
         try
         {
             bool binds = row.Entry.OriginalName.Equals("keys.cfg", StringComparison.OrdinalIgnoreCase);
-            _backups.Restore(row.Entry, binds ? Path.Combine(_rust.GameDir, "cfg", "keys.cfg") : _rust.ClientCfg);
+            bool game = row.Entry.OriginalName.Equals("client.cfg", StringComparison.OrdinalIgnoreCase);
+            _backups.Restore(row.Entry, game ? _rust.ClientCfg : Path.Combine(_rust.GameDir, "cfg", row.Entry.OriginalName));
             if (binds) { if (_binder is not null) { _binder.Journal.Pending.Clear(); _binder.Journal.Save(); } }
-            else _tuner?.ClearQueue();
+            else if (game) _tuner?.ClearQueue();
             Say("Копия восстановлена.", "The copy is restored.");
         }
         catch (Exception ex) { Fail(ex); }

@@ -43,6 +43,8 @@ Ryzen 5 5600G, RTX 3060, 1920×1080, сборка игры 133287. Встрое�
 
 Ошибки и идеи: bronlowfred@gmail.com или [Issues](https://github.com/ewfefrs/RustTune/issues). Файл с ошибками лежит в `%LOCALAPPDATA%\RustTune\error.log`.
 
+RustTune бесплатный. Если хочется поблагодарить, оставить пожелание или что-нибудь подарить, вот [профиль автора в Steam](https://steamcommunity.com/profiles/76561199578347302/).
+
 ## English
 
 A free program that tunes Rust's graphics for FPS and shows, in footage from the game, what changes.
@@ -62,6 +64,8 @@ A free program that tunes Rust's graphics for FPS and shows, in footage from the
 Measured with Rust's own benchmark on a Ryzen 5 5600G and RTX 3060 at 1920×1080: 83 FPS on High, 117 with Recommended, 122 with Maximum FPS. One run per preset, reference from a different game session, so the numbers are approximate. In a hundred-player raid the processor is the limit and FPS stayed within the measuring error.
 
 Bugs and ideas: bronlowfred@gmail.com or [Issues](https://github.com/ewfefrs/RustTune/issues).
+
+RustTune is free. If you would like to say thanks, leave a wish or send a gift, here is [the author's Steam profile](https://steamcommunity.com/profiles/76561199578347302/).
 
 ### Build
 

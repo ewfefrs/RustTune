@@ -6,7 +6,7 @@
 
 ## Русский
 
-Бесплатная программа, которая настраивает графику Rust ради FPS и показывает на записи из игры, что при этом меняется.
+Бесплатная программа, которая настраивает Rust ради FPS и удобства и показывает на записи из игры, что при этом меняется. Сделана на энтузиазме, без рекламы, регистрации и платных функций.
 
 **[Скачать RustTune.exe](https://github.com/ewfefrs/RustTune/releases/latest)** (Windows 10 и 11, 64 бита, установка не нужна)
 
@@ -31,7 +31,7 @@ Ryzen 5 5600G, RTX 3060, 1920×1080, сборка игры 133287. Встрое�
 
 В рейде на сто человек (`BaseRaidBenchmark`) всё упирается в процессор: «Максимум FPS» разгрузил видеокарту примерно на четверть, но FPS остался в пределах погрешности.
 
-Видео пока есть у обоих наборов, теней и травы. Отдельные настройки по одной не измерены.
+Видео «было / стало» есть у обоих наборов, теней и травы. FPS измерен у наборов целиком.
 
 ### Вопросы
 
@@ -45,7 +45,7 @@ Ryzen 5 5600G, RTX 3060, 1920×1080, сборка игры 133287. Встрое�
 
 ## English
 
-A free program that tunes Rust's graphics for FPS and shows, in footage from the game, what changes.
+A free program that tunes Rust for FPS and comfort and shows, in footage from the game, what changes. Made out of enthusiasm: no ads, no sign-up, no paid features.
 
 **[Download RustTune.exe](https://github.com/ewfefrs/RustTune/releases/latest)** (Windows 10 and 11, 64-bit, no installation)
 
